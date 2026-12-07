@@ -45,7 +45,7 @@ class EnvService
      * @param  array<string, mixed>  $values
      * @return array{ok: bool, message: string}
      */
-    public function save(Server $server, array $values): array
+    public function save(Server $server, array $values, array $expected = []): array
     {
         $raw = $this->app->contents($server, self::FILE);
 
@@ -53,13 +53,28 @@ class EnvService
             return ['ok' => false, 'message' => 'Could not read .env.'];
         }
 
+        $file = DotEnvFile::parse($raw);
+        $current = $file->all();
         $normalised = [];
+        $conflicts = [];
 
         foreach ($values as $key => $value) {
             $normalised[$key] = $value === null ? '' : (string) $value;
+
+            // Changed on disk since the page loaded: writing ours would undo that.
+            if (array_key_exists($key, $expected) && ($current[$key] ?? '') !== (string) ($expected[$key] ?? '')) {
+                $conflicts[] = $key;
+            }
         }
 
-        $updated = DotEnvFile::parse($raw)->merge($normalised)->render();
+        if ($conflicts !== []) {
+            return [
+                'ok' => false,
+                'message' => 'Changed in .env since this page loaded: ' . implode(', ', $conflicts) . '. Reload the page and make the change again.',
+            ];
+        }
+
+        $updated = $file->merge($normalised)->render();
 
         if ($updated === $raw) {
             return ['ok' => true, 'message' => 'No changes to save.'];

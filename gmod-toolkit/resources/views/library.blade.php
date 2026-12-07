@@ -14,7 +14,7 @@
                     {{ count($installDone) + count($installFailures) }} of {{ $installTotal }} done
                 </x-slot>
 
-                <x-slot name="headerEnd">
+                <x-slot name="afterHeader">
                     <x-filament::button size="sm" color="gray" icon="tabler-x" wire:click="cancelInstall">
                         Stop after this one
                     </x-filament::button>
@@ -57,8 +57,10 @@
                 @endif
 
                 <p class="fi-text-xs fi-opacity-70" style="margin-top: 0.5rem;">
-                    Leaving this page stops the run between addons. Nothing is recorded as
-                    installed until the folder has been read back off the server and found.
+                    The install runs only while this page is open. Leaving it part way through
+                    an addon can leave its archive or extracted folder behind in the target
+                    folder. Nothing is recorded as installed until the folder has been read
+                    back off the server and found.
                 </p>
             </x-filament::section>
         </div>
@@ -68,21 +70,26 @@
         <x-filament::callout color="gray" icon="tabler-lock">
             <x-slot name="heading">You can browse this list but not install from it</x-slot>
 
-            Installing downloads an archive, extracts it and renames the result, which needs
-            the <strong>file create</strong>, <strong>file archive</strong> and
-            <strong>file update</strong> permissions on this server.
+            <x-slot name="description">
+                Installing downloads an archive, extracts it and renames the result, which needs
+                the <strong>file create</strong>, <strong>file archive</strong> and
+                <strong>file update</strong> permissions on this server.
+            </x-slot>
         </x-filament::callout>
     @endunless
 
     <x-filament::callout color="info" icon="tabler-info-circle">
         <x-slot name="heading">What installing actually does</x-slot>
 
-        The panel cannot run shell commands, so this asks the daemon to download the
-        addon's archive from GitHub, extract it in place, and rename the extracted folder.
-        Nothing is fetched from anywhere except the fixed repositories listed below - the
-        catalogue lives in <code>config/gmod-toolkit.php</code> and there is no way to point
-        it at a URL from this page. Each install records the commit it came from, so
-        <strong>Check for updates</strong> can tell you later what has moved on.
+        <x-slot name="description">
+            The panel cannot run shell commands, so it downloads the addon's archive from
+            GitHub itself, hands it to the daemon to write and extract in place, and renames
+            the extracted folder. Nothing is fetched from anywhere except
+            <code>codeload.github.com</code> for the fixed repositories listed below - the
+            catalogue lives in <code>config/gmod-toolkit.php</code> and there is no way to point
+            it at a URL from this page. Each install records the commit it came from, so
+            <strong>Check for updates</strong> can tell you later what has moved on.
+        </x-slot>
     </x-filament::callout>
 
     @if ($presets !== [])

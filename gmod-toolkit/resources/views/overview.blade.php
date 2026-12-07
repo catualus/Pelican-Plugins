@@ -75,7 +75,9 @@
                 {{ $collection['foreign'] }} collection {{ Str::plural('item', $collection['foreign']) }} not from Garry's Mod
             </x-slot>
 
-            Those will never mount. The workshop page can filter them out for you.
+            <x-slot name="description">
+                Those will never mount. The workshop page can filter them out for you.
+            </x-slot>
 
             <x-slot name="footer">
                 <x-filament::link :href="Workshop::getUrl()">Show them</x-filament::link>
@@ -90,8 +92,10 @@
                 {{ $collection['banned'] === 1 ? 'has' : 'have' }} been removed from the workshop
             </x-slot>
 
-            Steam will not serve them any more, so clients cannot download the content they
-            provide. Anything depending on them will fail quietly.
+            <x-slot name="description">
+                Steam will not serve them any more, so clients cannot download the content they
+                provide. Anything depending on them will fail quietly.
+            </x-slot>
         </x-filament::callout>
     @endif
 
@@ -138,7 +142,7 @@
                 @endforeach
             </div>
 
-            <x-slot name="footerActions">
+            <x-slot name="footer">
                 <x-filament::link :href="LuaErrors::getUrl()">Open the error digest</x-filament::link>
             </x-slot>
         @endif

@@ -33,7 +33,7 @@
                 not touch. A restart is needed for changes to apply.
             </x-slot>
 
-            <x-slot name="headerEnd">
+            <x-slot name="afterHeader">
                 <x-filament::input.wrapper prefix-icon="tabler-search" style="max-width: 16rem;">
                     <x-filament::input
                         type="search"
@@ -123,18 +123,18 @@
                                             <input
                                                 type="checkbox"
                                                 class="fi-checkbox-input"
-                                                wire:model.live="values.{{ $key }}"
+                                                wire:model.live="values.{{ $this->slot($key) }}"
                                                 @disabled(! $writable)
                                             />
                                             <span class="fi-text-sm">
-                                                {{ ($values[$key] ?? false) ? 'true' : 'false' }}
+                                                {{ ($values[$this->slot($key)] ?? false) ? 'true' : 'false' }}
                                             </span>
                                         </label>
                                         @break
 
                                     @case ('enum')
                                         <x-filament::input.wrapper>
-                                            <x-filament::input.select wire:model.live="values.{{ $key }}" :disabled="! $writable">
+                                            <x-filament::input.select wire:model.live="values.{{ $this->slot($key) }}" :disabled="! $writable">
                                                 @foreach ($field['options'] as $option)
                                                     <option value="{{ $option }}">{{ $option }}</option>
                                                 @endforeach
@@ -144,7 +144,7 @@
 
                                     @case ('integer')
                                         <x-filament::input.wrapper>
-                                            <x-filament::input type="number" wire:model.live.debounce.500ms="values.{{ $key }}" :disabled="! $writable" />
+                                            <x-filament::input type="number" wire:model.live.debounce.500ms="values.{{ $this->slot($key) }}" :disabled="! $writable" />
                                         </x-filament::input.wrapper>
                                         @break
 
@@ -157,7 +157,7 @@
                                                 <x-filament::input
                                                     x-bind:type="shown ? 'text' : 'password'"
                                                     type="password"
-                                                    wire:model.live.debounce.500ms="values.{{ $key }}"
+                                                    wire:model.live.debounce.500ms="values.{{ $this->slot($key) }}"
                                                     :disabled="! $writable"
                                                 />
                                             </x-filament::input.wrapper>
@@ -187,14 +187,14 @@
 
                                     @default
                                         <x-filament::input.wrapper>
-                                            <x-filament::input type="text" wire:model.live.debounce.500ms="values.{{ $key }}" :disabled="! $writable" />
+                                            <x-filament::input type="text" wire:model.live.debounce.500ms="values.{{ $this->slot($key) }}" :disabled="! $writable" />
                                         </x-filament::input.wrapper>
                                 @endswitch
 
                                 @if ($isDirty)
                                     <p class="fi-text-xs" style="margin-top: 0.25rem; color: #f59e0b;">
                                         was
-                                        <code>{{ is_bool($original[$key] ?? null) ? (($original[$key]) ? 'true' : 'false') : (($original[$key] ?? '') === '' ? '(empty)' : $original[$key]) }}</code>
+                                        <code>{{ is_bool($original[$this->slot($key)] ?? null) ? (($original[$this->slot($key)]) ? 'true' : 'false') : (($original[$this->slot($key)] ?? '') === '' ? '(empty)' : $original[$this->slot($key)]) }}</code>
                                     </p>
                                 @endif
                             </div>

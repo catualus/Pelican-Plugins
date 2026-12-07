@@ -11,7 +11,9 @@
         >
             <x-slot name="heading">{{ $source['label'] }} log is not present</x-slot>
 
-            <code>{{ $source['path'] }}</code>@if ($source['hint']) — {{ $source['hint'] }}@endif
+            <x-slot name="description">
+                <code>{{ $source['path'] }}</code>@if ($source['hint']) - {{ $source['hint'] }}@endif
+            </x-slot>
         </x-filament::callout>
     @endforeach
 

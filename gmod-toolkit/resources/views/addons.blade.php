@@ -16,7 +16,7 @@
                     @endif
                 </x-slot>
 
-                <x-slot name="headerEnd">
+                <x-slot name="afterHeader">
                     <x-filament::button size="sm" color="gray" icon="tabler-x" wire:click="cancelScan">
                         Stop
                     </x-filament::button>

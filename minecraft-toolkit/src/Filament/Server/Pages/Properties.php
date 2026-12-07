@@ -68,7 +68,7 @@ class Properties extends MinecraftPage
             // Booleans are kept as real booleans so a checkbox binds to them
             // directly. Everything else stays the string that was in the file, which
             // is what gets written back.
-            $this->values[$field['key']] = $field['type'] === 'boolean'
+            $this->values[$this->slot($field['key'])] = $field['type'] === 'boolean'
                 ? $field['value'] === 'true'
                 : $field['value'];
         }
@@ -88,14 +88,41 @@ class Properties extends MinecraftPage
             return;
         }
 
-        $result = app(PropertiesService::class)->save($this->server(), $this->values);
+        // Only what was edited, along with what it was when the page loaded, so the
+        // save cannot write back stale copies of keys changed elsewhere since, and can
+        // refuse when one of the keys being changed was itself changed elsewhere.
+        $changes = [];
+        $expected = [];
+
+        foreach ($this->dirtyKeys() as $key) {
+            $changes[$key] = $this->values[$this->slot($key)] ?? null;
+            $expected[$key] = $this->original[$this->slot($key)] ?? null;
+        }
+
+        $result = app(PropertiesService::class)->save($this->server(), $changes, $expected);
 
         Notification::make()
             ->title($result['message'])
             ->status($result['ok'] ? 'success' : 'danger')
             ->send();
 
-        $this->load();
+        // A failed save keeps the edits on screen rather than replacing them with
+        // what is on disk.
+        if ($result['ok']) {
+            $this->load();
+        }
+    }
+
+    /**
+     * The key a property's value is stored under in $values and $original.
+     *
+     * Hex, because wire:model treats dots as nested paths: bound by its real name,
+     * rcon.password rendered empty and saving it crashed on an array where a string
+     * was expected.
+     */
+    public function slot(string $key): string
+    {
+        return 'k' . bin2hex($key);
     }
 
     public function restart(): void
@@ -139,7 +166,9 @@ class Properties extends MinecraftPage
 
     public function isDirty(string $key): bool
     {
-        return ($this->values[$key] ?? null) !== ($this->original[$key] ?? null);
+        $slot = $this->slot($key);
+
+        return ($this->values[$slot] ?? null) !== ($this->original[$slot] ?? null);
     }
 
     /**
@@ -148,7 +177,7 @@ class Properties extends MinecraftPage
     public function dirtyKeys(): array
     {
         return array_values(array_filter(
-            array_keys($this->values),
+            array_column($this->fields, 'key'),
             fn (string $key): bool => $this->isDirty($key),
         ));
     }
