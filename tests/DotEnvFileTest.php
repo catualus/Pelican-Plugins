@@ -217,4 +217,16 @@ final class DotEnvFileTest extends TestCase
     {
         $this->assertSame("A=1\n", DotEnvFile::parse('')->append('A', '1'));
     }
+
+    #[Test]
+    public function a_utf8_value_containing_byte_0x85_is_not_split(): void
+    {
+        // Polish a-ogonek is C4 85; a byte-mode \R would split the line there.
+        $raw = "GREETING=Dzie\xC5\x84 dobry \xC4\x85\nPORT=3000\n";
+
+        $this->assertSame(
+            "GREETING=Dzie\xC5\x84 dobry \xC4\x85\nPORT=8080\n",
+            DotEnvFile::parse($raw)->merge(['PORT' => '8080'])->render(),
+        );
+    }
 }

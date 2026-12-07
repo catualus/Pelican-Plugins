@@ -4,6 +4,7 @@ namespace Catualus\MinecraftToolkit\Support;
 
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -107,6 +108,30 @@ class Minecraft
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Reads a file, telling "it does not exist" apart from "it could not be read".
+     *
+     * contents() collapses both to null, which is fine for display but not before a
+     * read-modify-write: treating a Wings hiccup or an oversized file as an empty one
+     * and writing the result back destroys whatever was in it.
+     *
+     * @return array{state: 'ok'|'missing'|'error', contents: string}
+     */
+    public function read(Server $server, string $path): array
+    {
+        try {
+            $contents = app(DaemonFileRepository::class)
+                ->setServer($server)
+                ->getContent('/' . ltrim($path, '/'), (int) config('minecraft-toolkit.max_read_bytes', 8388608));
+        } catch (FileNotFoundException) {
+            return ['state' => 'missing', 'contents' => ''];
+        } catch (Throwable) {
+            return ['state' => 'error', 'contents' => ''];
+        }
+
+        return ['state' => 'ok', 'contents' => $contents];
     }
 
     public function put(Server $server, string $path, string $contents): bool

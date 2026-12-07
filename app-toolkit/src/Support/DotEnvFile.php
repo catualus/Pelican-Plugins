@@ -33,7 +33,10 @@ final class DotEnvFile
         $body = rtrim($raw, "\r\n");
         $file->trailer = substr($raw, strlen($body));
 
-        foreach (preg_split('/\R/', $body) ?: [] as $line) {
+        // Explicit line endings, not \R: without the u flag \R also matches the single
+        // bytes 0x85, 0x0B and 0x0C, and 0x85 occurs inside common UTF-8 characters,
+        // which would split a line mid-character and corrupt it on save.
+        foreach (preg_split('/\r\n|\n|\r/', $body) ?: [] as $line) {
             $trimmed = trim($line);
 
             if ($trimmed === '' || str_starts_with($trimmed, '#')) {

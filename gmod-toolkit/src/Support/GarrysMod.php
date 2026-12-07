@@ -4,6 +4,7 @@ namespace Catualus\GmodToolkit\Support;
 
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -99,6 +100,30 @@ class GarrysMod
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Reads a file, telling "it does not exist" apart from "it could not be read".
+     *
+     * contents() collapses both to null, which is right for display but not before
+     * a read-modify-write: treating a passing Wings failure as an empty file and
+     * writing the result back destroys what was in it.
+     *
+     * @return array{state: 'ok'|'missing'|'error', contents: string}
+     */
+    public function read(Server $server, string $path, ?int $maxBytes = null): array
+    {
+        try {
+            $contents = app(DaemonFileRepository::class)
+                ->setServer($server)
+                ->getContent('/' . ltrim($path, '/'), $maxBytes ?? (int) config('gmod-toolkit.max_log_bytes', 16777216));
+        } catch (FileNotFoundException) {
+            return ['state' => 'missing', 'contents' => ''];
+        } catch (Throwable) {
+            return ['state' => 'error', 'contents' => ''];
+        }
+
+        return ['state' => 'ok', 'contents' => $contents];
     }
 
     /**

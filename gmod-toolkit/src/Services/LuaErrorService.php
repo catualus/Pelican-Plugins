@@ -186,7 +186,10 @@ class LuaErrorService
             ? ['groups' => [], 'total' => 0, 'buckets' => []]
             : LuaErrorParser::analyse($contents, $window, $buckets);
 
-        if ($ttl > 0) {
+        // A failed read (node down, or the log over max_log_bytes) is not cached: the
+        // fingerprint would not change until the log did, so one passing failure
+        // would otherwise read as "no Lua errors" for the whole TTL.
+        if ($ttl > 0 && $contents !== null) {
             Cache::put($cacheKey, $analysis, $ttl);
         }
 
