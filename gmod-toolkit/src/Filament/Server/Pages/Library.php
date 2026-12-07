@@ -17,6 +17,8 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Attributes\Locked;
 
 /**
  * A curated set of addons the panel can put on the server for you.
@@ -38,38 +40,51 @@ class Library extends GmodPage implements HasTable
     protected string $view = 'gmod-toolkit::library';
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $entries = [];
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $presets = [];
 
     /** @var array<string, string|null> latest known head sha per repo, once checked */
+    #[Locked]
     public array $heads = [];
 
+    #[Locked]
     public bool $checkedUpdates = false;
 
     /** Install run state, kept here so each step picks up where the last left off. */
+    #[Locked]
     public bool $installing = false;
 
+    #[Locked]
     public bool $installUpdate = false;
 
     /** @var list<string> ids still to install */
+    #[Locked]
     public array $installQueue = [];
 
     /** @var array<string, mixed> the addon currently being installed */
+    #[Locked]
     public array $installPlan = [];
 
     /** @var list<string> a running commentary, shown while it works */
+    #[Locked]
     public array $installLog = [];
 
     /** @var list<string> */
+    #[Locked]
     public array $installDone = [];
 
     /** @var list<string> */
+    #[Locked]
     public array $installFailures = [];
 
+    #[Locked]
     public int $installTotal = 0;
 
+    #[Locked]
     public int $installLoggedUpTo = 0;
 
     public function mount(): void
@@ -98,7 +113,7 @@ class Library extends GmodPage implements HasTable
      * cache costs a few requests once; every load after that is free, and a failure
      * degrades to "unknown" rather than to a wrong answer.
      */
-    public function refreshHeads(bool $force = false): void
+    private function refreshHeads(bool $force = false): void
     {
         $catalogue = app(AddonCatalogue::class);
         $budget = max(0, (int) config('gmod-toolkit.github_lookups_per_load', 12));
@@ -132,13 +147,11 @@ class Library extends GmodPage implements HasTable
      */
     public function canInstall(): bool
     {
-        $server = $this->server();
-        $user = user();
-
-        return $user !== null
-            && $user->can(SubuserPermission::FileCreate, $server)
-            && $user->can(SubuserPermission::FileArchive, $server)
-            && $user->can(SubuserPermission::FileUpdate, $server);
+        return $this->allowed(
+            SubuserPermission::FileCreate,
+            SubuserPermission::FileArchive,
+            SubuserPermission::FileUpdate,
+        );
     }
 
     /**
@@ -148,7 +161,7 @@ class Library extends GmodPage implements HasTable
      */
     public function canDelete(): bool
     {
-        return (bool) user()?->can(SubuserPermission::FileDelete, $this->server());
+        return $this->allowed(SubuserPermission::FileDelete);
     }
 
     /**
@@ -492,6 +505,24 @@ class Library extends GmodPage implements HasTable
 
     public function checkUpdates(): void
     {
+        // Each check is up to github_lookups_per_load requests against GitHub's
+        // sixty-an-hour unauthenticated limit, shared by the whole panel host. Anyone
+        // who can open this page can call this directly, so it is throttled per user
+        // and server rather than trusting the button to be clicked at human speed.
+        $throttleKey = 'gmod-toolkit:check-updates:' . user()?->id . ':' . $this->server()->id;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 2)) {
+            Notification::make()
+                ->title('Checked very recently.')
+                ->body('Try again in ' . RateLimiter::availableIn($throttleKey) . ' seconds.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
         // Forced, so this button means "look again now" rather than replaying what
         // was cached hours ago - which is what you want right after pushing a commit.
         $this->refreshHeads(force: true);
@@ -564,6 +595,12 @@ class Library extends GmodPage implements HasTable
     private function begin(array $ids, bool $update = false): void
     {
         if (!$this->guard()) {
+            return;
+        }
+
+        // A second call while a run is in flight would throw away the plan for the
+        // addon mid-install and strand its half-extracted folder.
+        if ($this->installing) {
             return;
         }
 

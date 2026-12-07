@@ -129,11 +129,14 @@ pwsh ./build.ps1
 
 ### Permissions
 
-Everything respects the panel's existing subuser permissions. Read-only views need
-`file.read`; anything that writes needs `file.update`; the restart buttons need
+Everything respects the panel's existing subuser permissions. The toolkit pages show file
+contents, so they need `file.read-content` (`file.read` on its own only lists
+directories); anything that writes needs `file.update`; the restart buttons need
 `control.restart`; installing a GMod addon needs `file.create`, `file.archive` and
-`file.update` together. Controls you don't have permission for aren't shown rather than
-failing when clicked.
+`file.update` together. Every write and restart re-checks the permission on the server
+when it runs, not just when the page loads. Like the panel's own file manager, the pages
+are unavailable while a server is suspended, installing, restoring a backup or
+transferring.
 
 ## Configuration
 

@@ -1,7 +1,7 @@
 # Minecraft Toolkit
 
 Minecraft tools for the Pelican server panel. Adds a **Minecraft** navigation group with
-three pages, shown only on Minecraft servers and only to users who can read server files.
+three pages, shown only on Minecraft servers and only to users who can read file contents (`file.read-content`).
 
 Works on both modded (Forge / NeoForge / Fabric) and Bukkit-family (Paper / Spigot)
 servers - the pages adapt to whichever the server actually is.

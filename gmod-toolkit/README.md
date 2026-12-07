@@ -1,7 +1,7 @@
 # GMod Toolkit
 
 Garry's Mod tools for the Pelican server panel. Adds a **Garry's Mod** navigation group
-with five pages, shown only on GMod servers and only to users who can read server files.
+with five pages, shown only on GMod servers and only to users who can read file contents (`file.read-content`).
 
 Everything is a real Filament table, so every list sorts, filters, searches and paginates
 like the rest of the panel, and the charts are the panel's own Chart.js widgets - they

@@ -2,12 +2,12 @@
 
 namespace Catualus\MinecraftToolkit\Filament\Server\Pages;
 
-use App\Enums\SubuserPermission;
 use App\Repositories\Daemon\DaemonServerRepository;
 use BackedEnum;
 use Catualus\MinecraftToolkit\Services\PropertiesService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Livewire\Attributes\Locked;
 use Throwable;
 
 class Properties extends MinecraftPage
@@ -19,6 +19,7 @@ class Properties extends MinecraftPage
     protected string $view = 'minecraft-toolkit::properties';
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $fields = [];
 
     /** @var array<string, mixed> */
@@ -31,15 +32,19 @@ class Properties extends MinecraftPage
      *
      * @var array<string, mixed>
      */
+    #[Locked]
     public array $original = [];
 
     /** @var list<string> */
+    #[Locked]
     public array $groups = [];
 
     public string $activeGroup = '';
 
+    #[Locked]
     public bool $writable = false;
 
+    #[Locked]
     public bool $restartable = false;
 
     public string $search = '';
@@ -47,7 +52,7 @@ class Properties extends MinecraftPage
     public function mount(): void
     {
         $this->writable = $this->canWriteFiles();
-        $this->restartable = (bool) user()?->can(SubuserPermission::ControlRestart, $this->server());
+        $this->restartable = $this->canRestart();
         $this->load();
     }
 
@@ -95,7 +100,7 @@ class Properties extends MinecraftPage
 
     public function restart(): void
     {
-        if (!$this->restartable) {
+        if (!$this->canRestart()) {
             Notification::make()->title('You do not have permission to restart this server.')->danger()->send();
 
             return;
@@ -180,7 +185,7 @@ class Properties extends MinecraftPage
             Action::make('save')
                 ->label('Save changes')
                 ->icon('tabler-device-floppy')
-                ->authorize(fn (): bool => $this->writable)
+                ->authorize(fn (): bool => $this->canWriteFiles())
                 ->disabled(fn (): bool => $this->dirtyKeys() === [])
                 ->requiresConfirmation()
                 ->modalHeading('Write server.properties')
@@ -199,7 +204,7 @@ class Properties extends MinecraftPage
                 ->label('Restart server')
                 ->icon('tabler-refresh')
                 ->color('warning')
-                ->authorize(fn (): bool => $this->restartable)
+                ->authorize(fn (): bool => $this->canRestart())
                 ->requiresConfirmation()
                 ->modalHeading('Restart the server?')
                 ->modalDescription('Everyone online is disconnected. server.properties is only read at startup, so changes do not apply until this happens.')

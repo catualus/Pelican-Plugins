@@ -48,7 +48,7 @@ which is how one bad attribute takes every control on a page down with it. The b
 fails on it.
 
 **The hiding is cover against shoulder-surfing and screenshots, not a security boundary.**
-Anyone who can open this page already has `file.read` and could open the raw file in the
+Anyone who can open this page already has `file.read-content` and could open the raw file in the
 file manager. It is not a permission gate and is not presented as one.
 
 Edited values are marked as changed, and **Save .env** names exactly which variables it is

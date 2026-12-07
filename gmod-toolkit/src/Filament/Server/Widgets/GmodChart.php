@@ -51,7 +51,8 @@ abstract class GmodChart extends ChartWidget
         $server = Filament::getTenant();
 
         return $server instanceof Server
-            && user()?->can(SubuserPermission::FileRead, $server)
+            && !$server->isInConflictState()
+            && user()?->can(SubuserPermission::FileReadContent, $server)
             && app(GarrysMod::class)->detect($server);
     }
 
