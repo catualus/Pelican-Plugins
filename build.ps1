@@ -5,6 +5,13 @@
 # This reads the id straight out of plugin.json so the two can never drift apart.
 #
 #   pwsh ./build.ps1
+#
+# PowerShell 7 is required, not just preferred: Windows PowerShell 5.1's
+# Compress-Archive writes backslash separators into the zip, which Linux unzip treats
+# as part of the file name, and its "utf8" encoding writes a BOM that json_decode
+# rejects in the rewritten plugin.json.
+
+#Requires -Version 7
 
 $ErrorActionPreference = 'Stop'
 

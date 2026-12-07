@@ -21,7 +21,9 @@
                     {{ count($dirty) }} unsaved {{ Str::plural('change', count($dirty)) }}
                 </x-slot>
 
-                {{ implode(', ', $dirty) }} — nothing is written until you save.
+                <x-slot name="description">
+                    {{ implode(', ', $dirty) }} - nothing is written until you save.
+                </x-slot>
             </x-filament::callout>
         @endif
 

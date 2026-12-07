@@ -15,15 +15,18 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          # The panel requires PHP ^8.4 from 1.0.0-rc.1.
+          php-version: '8.4'
           # The parsers use mb_* throughout, which the panel has and a bare CLI
           # build does not.
           extensions: mbstring
-          tools: phpunit
+          # Pinned to the major the phpunit.xml schema is written for.
+          tools: phpunit:11
           coverage: none
 
-      # Catches parse errors in both PHP and Blade files, which is the failure mode
-      # that would otherwise only show up as a white page in the panel.
+      # Parse errors in PHP files, the failure mode that would otherwise only show up
+      # as a white page in the panel. Blade views are skipped here: to php -l they
+      # are mostly plain text, so it passes almost anything. They get their own check.
       - name: Check syntax
         run: |
           fail=0
@@ -32,8 +35,13 @@ jobs:
               echo "::error file=$file::$(php -l "$file" 2>&1 | head -1)"
               fail=1
             fi
-          done < <(find . -type f \( -name '*.php' -o -name '*.blade.php' \) -not -path './vendor/*')
+          done < <(find . -type f -name '*.php' -not -name '*.blade.php' -not -path './vendor/*')
           exit $fail
+
+      # Unbalanced echoes and directives, directives inside component attributes, and
+      # Filament slots that do not exist - none of which php -l can see.
+      - name: Check Blade views
+        run: php tools/check-blade.php
 
       - name: Check plugin manifests
         run: |
