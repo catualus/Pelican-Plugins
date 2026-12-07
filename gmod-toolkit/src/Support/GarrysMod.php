@@ -176,6 +176,14 @@ class GarrysMod
     {
         $limit = (int) config('gmod-toolkit.max_download_bytes', 33554432);
 
+        // The panel host makes this request, not the daemon, so it must never be
+        // pointed anywhere but the archive host the catalogue builds URLs for. Without
+        // this, anything that got a different URL into an install plan could make the
+        // panel fetch internal addresses that Wings' own downloader would refuse.
+        if (!self::isAllowedDownloadUrl($url)) {
+            return ['ok' => false, 'message' => 'Refusing to download from anywhere but codeload.github.com.'];
+        }
+
         try {
             // Streamed and counted as it arrives. Checking the size after the fact
             // would mean the whole archive was already in memory by the time we
@@ -183,7 +191,7 @@ class GarrysMod
             // here, because GitHub generating these archives on demand is exactly why
             // it does not send one.
             $response = Http::timeout((int) config('gmod-toolkit.download_timeout', 20))
-                ->withOptions(['stream' => true])
+                ->withOptions(['stream' => true, 'allow_redirects' => false])
                 ->get($url);
 
             if (!$response->successful()) {
@@ -231,6 +239,18 @@ class GarrysMod
         }
 
         return ['ok' => true, 'message' => 'Downloaded ' . Bytes::human($size) . '.'];
+    }
+
+    public static function isAllowedDownloadUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+
+        return is_array($parts)
+            && ($parts['scheme'] ?? null) === 'https'
+            && strtolower($parts['host'] ?? '') === 'codeload.github.com'
+            && !isset($parts['port'])
+            && !isset($parts['user'])
+            && !isset($parts['pass']);
     }
 
     /**

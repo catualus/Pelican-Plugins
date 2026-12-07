@@ -17,6 +17,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
+use Livewire\Attributes\Locked;
 
 class Workshop extends GmodPage implements HasTable
 {
@@ -29,14 +30,18 @@ class Workshop extends GmodPage implements HasTable
 
     protected string $view = 'gmod-toolkit::workshop';
 
+    #[Locked]
     public ?string $collectionId = null;
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $addons = [];
 
     /** @var array<string, mixed> */
+    #[Locked]
     public array $summary = [];
 
+    #[Locked]
     public int $recentDays = 7;
 
     public function mount(): void

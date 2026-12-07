@@ -21,6 +21,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
 
 class Addons extends GmodPage implements HasTable
 {
@@ -34,28 +35,38 @@ class Addons extends GmodPage implements HasTable
     protected string $view = 'gmod-toolkit::addons';
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $addons = [];
 
     /** @var list<array{label: string, path: string}> */
+    #[Locked]
     public array $darkrp = [];
 
+    #[Locked]
     public bool $writable = false;
 
     /** Scan state. Kept on the component so a step can pick up where the last left off. */
+    #[Locked]
     public bool $scanning = false;
 
     /** @var array<string, string> addon name => path, still to measure */
+    #[Locked]
     public array $scanPending = [];
 
     /** @var array<string, int> */
+    #[Locked]
     public array $scanSizes = [];
 
+    #[Locked]
     public int $scanTotal = 0;
 
+    #[Locked]
     public int $scanRequests = 0;
 
+    #[Locked]
     public bool $scanPartial = false;
 
+    #[Locked]
     public string $scanCurrent = '';
 
     public function mount(): void

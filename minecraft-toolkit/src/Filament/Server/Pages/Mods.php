@@ -2,7 +2,6 @@
 
 namespace Catualus\MinecraftToolkit\Filament\Server\Pages;
 
-use App\Enums\SubuserPermission;
 use App\Filament\Server\Resources\Files\Pages\EditFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\Server;
@@ -24,6 +23,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
 use Throwable;
 
 class Mods extends MinecraftPage implements HasTable
@@ -38,24 +38,30 @@ class Mods extends MinecraftPage implements HasTable
     protected string $view = 'minecraft-toolkit::mods';
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $items = [];
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $crashes = [];
 
+    #[Locked]
     public bool $writable = false;
 
+    #[Locked]
     public bool $restartable = false;
 
     /** Set once a toggle lands, so the restart prompt only appears when it is needed. */
+    #[Locked]
     public bool $pendingRestart = false;
 
+    #[Locked]
     public ?string $flavour = null;
 
     public function mount(): void
     {
         $this->writable = $this->canWriteFiles();
-        $this->restartable = (bool) user()?->can(SubuserPermission::ControlRestart, $this->server());
+        $this->restartable = $this->canRestart();
         $this->load();
     }
 
@@ -183,7 +189,7 @@ class Mods extends MinecraftPage implements HasTable
                 ->label('Restart to apply')
                 ->icon('tabler-refresh')
                 ->color('warning')
-                ->authorize(fn (): bool => $this->restartable)
+                ->authorize(fn (): bool => $this->canRestart())
                 ->visible(fn (): bool => $this->pendingRestart)
                 ->requiresConfirmation()
                 ->modalHeading('Restart the server now?')
@@ -209,7 +215,7 @@ class Mods extends MinecraftPage implements HasTable
 
     public function restart(): void
     {
-        if (!$this->restartable) {
+        if (!$this->canRestart()) {
             Notification::make()
                 ->title('You do not have permission to restart this server.')
                 ->danger()

@@ -17,6 +17,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
 
 class Players extends MinecraftPage implements HasTable
 {
@@ -37,10 +38,13 @@ class Players extends MinecraftPage implements HasTable
     protected string $view = 'minecraft-toolkit::players';
 
     /** @var array<string, list<array<string, mixed>>> */
+    #[Locked]
     public array $lists = [];
 
+    #[Locked]
     public string $activeList = 'ops';
 
+    #[Locked]
     public bool $writable = false;
 
     public function mount(): void
@@ -219,7 +223,7 @@ class Players extends MinecraftPage implements HasTable
             Action::make('add')
                 ->label(fn (): string => $this->activeList === 'banned-ips' ? 'Ban an IP' : 'Add a player')
                 ->icon('tabler-plus')
-                ->authorize(fn (): bool => $this->writable)
+                ->authorize(fn (): bool => $this->canWriteFiles())
                 ->modalHeading(fn (): string => 'Add to ' . $this->meta()['label'])
                 ->modalDescription(fn (): string => $this->activeList === 'banned-ips'
                     ? 'Written straight to banned-ips.json.'

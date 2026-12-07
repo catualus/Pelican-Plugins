@@ -17,6 +17,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Livewire\Attributes\Locked;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LuaErrors extends GmodPage implements HasTable
@@ -31,11 +32,14 @@ class LuaErrors extends GmodPage implements HasTable
     protected string $view = 'gmod-toolkit::lua-errors';
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $sources = [];
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $rows = [];
 
+    #[Locked]
     public bool $writable = false;
 
     public function mount(): void

@@ -13,6 +13,7 @@ use Catualus\GmodToolkit\Services\WorkshopService;
 use Catualus\GmodToolkit\Support\Bytes;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Livewire\Attributes\Locked;
 use Throwable;
 
 /**
@@ -32,25 +33,34 @@ class Overview extends GmodPage
     protected string $view = 'gmod-toolkit::overview';
 
     /** @var array<string, mixed> */
+    #[Locked]
     public array $collection = [];
 
     /** @var array<string, mixed> */
+    #[Locked]
     public array $errors = [];
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $offenders = [];
 
     /** @var array<string, mixed>|null */
+    #[Locked]
     public ?array $disk = null;
 
+    #[Locked]
     public int $addonCount = 0;
 
+    #[Locked]
     public int $disabledCount = 0;
 
+    #[Locked]
     public int $installedFromLibrary = 0;
 
+    #[Locked]
     public ?string $collectionId = null;
 
+    #[Locked]
     public float $downloadMbps = 50;
 
     public function mount(): void
@@ -116,7 +126,7 @@ class Overview extends GmodPage
                 ->label('Restart server')
                 ->icon('tabler-refresh')
                 ->color('warning')
-                ->authorize(fn (): bool => (bool) user()?->can(SubuserPermission::ControlRestart, $this->server()))
+                ->authorize(fn (): bool => $this->allowed(SubuserPermission::ControlRestart))
                 ->requiresConfirmation()
                 ->modalHeading('Restart the server?')
                 ->modalDescription('Everyone online is disconnected. Addon changes - enabling, disabling or installing - only take effect after this.')
@@ -135,7 +145,7 @@ class Overview extends GmodPage
 
     public function restart(): void
     {
-        if (!user()?->can(SubuserPermission::ControlRestart, $this->server())) {
+        if (!$this->allowed(SubuserPermission::ControlRestart)) {
             Notification::make()->title('You do not have permission to restart this server.')->danger()->send();
 
             return;

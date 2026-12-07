@@ -14,6 +14,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Livewire\Attributes\Locked;
 
 class AppPage extends Page
 {
@@ -24,9 +25,11 @@ class AppPage extends Page
     protected string $view = 'app-toolkit::app';
 
     /** @var array<string, mixed> */
+    #[Locked]
     public array $deploy = [];
 
     /** @var list<array<string, mixed>> */
+    #[Locked]
     public array $env = [];
 
     /** @var array<string, string> */
@@ -38,25 +41,35 @@ class AppPage extends Page
      *
      * @var array<string, string>
      */
+    #[Locked]
     public array $envOriginal = [];
 
     /** @var array<string, mixed> */
+    #[Locked]
     public array $dependencies = ['file' => null, 'groups' => []];
 
     public string $dependencySearch = '';
 
+    #[Locked]
     public bool $writable = false;
 
+    #[Locked]
     public bool $restartable = false;
 
+    #[Locked]
     public bool $hasEnv = false;
 
     public static function canAccess(): bool
     {
         $server = Filament::getTenant();
 
+        // Showing .env values is reading file contents, which the panel gates on
+        // file.read-content (file.read alone only lists directories). Servers that are
+        // suspended, installing, restoring or transferring are blocked the same way the
+        // panel's own file manager blocks them.
         return $server instanceof Server
-            && user()?->can(SubuserPermission::FileRead, $server)
+            && !$server->isInConflictState()
+            && user()?->can(SubuserPermission::FileReadContent, $server)
             && app(AppServer::class)->detect($server);
     }
 
@@ -64,8 +77,8 @@ class AppPage extends Page
     {
         $server = $this->server();
 
-        $this->writable = (bool) user()?->can(SubuserPermission::FileUpdate, $server);
-        $this->restartable = (bool) user()?->can(SubuserPermission::ControlRestart, $server);
+        $this->writable = $this->allowed(SubuserPermission::FileUpdate);
+        $this->restartable = $this->allowed(SubuserPermission::ControlRestart);
 
         $this->load();
     }
@@ -144,7 +157,7 @@ class AppPage extends Page
                 ->label(fn (): string => $this->deploy['repo'] && $this->deploy['auto_update'] ? 'Pull & restart' : 'Restart')
                 ->icon('tabler-refresh')
                 ->color('warning')
-                ->authorize(fn (): bool => $this->restartable)
+                ->authorize(fn (): bool => $this->allowed(SubuserPermission::ControlRestart))
                 ->requiresConfirmation()
                 ->modalHeading('Restart this server?')
                 ->modalDescription(fn (): string => match (true) {
@@ -157,7 +170,7 @@ class AppPage extends Page
             Action::make('saveEnv')
                 ->label('Save .env')
                 ->icon('tabler-device-floppy')
-                ->authorize(fn (): bool => $this->writable && $this->hasEnv)
+                ->authorize(fn (): bool => $this->hasEnv && $this->allowed(SubuserPermission::FileUpdate))
                 ->disabled(fn (): bool => $this->dirtyKeys() === [])
                 ->requiresConfirmation()
                 ->modalHeading('Write .env')
@@ -169,7 +182,7 @@ class AppPage extends Page
                 ->label('Add variable')
                 ->icon('tabler-plus')
                 ->color('gray')
-                ->authorize(fn (): bool => $this->writable && $this->hasEnv)
+                ->authorize(fn (): bool => $this->hasEnv && $this->allowed(SubuserPermission::FileUpdate))
                 ->schema([
                     TextInput::make('key')
                         ->label('Name')
@@ -202,7 +215,7 @@ class AppPage extends Page
 
     public function saveEnv(): void
     {
-        if (!$this->writable) {
+        if (!$this->allowed(SubuserPermission::FileUpdate)) {
             $this->deniedFiles();
 
             return;
@@ -220,7 +233,7 @@ class AppPage extends Page
 
     public function addKey(string $key, string $value): void
     {
-        if (!$this->writable) {
+        if (!$this->allowed(SubuserPermission::FileUpdate)) {
             $this->deniedFiles();
 
             return;
@@ -238,7 +251,7 @@ class AppPage extends Page
 
     public function redeploy(): void
     {
-        if (!$this->restartable) {
+        if (!$this->allowed(SubuserPermission::ControlRestart)) {
             Notification::make()
                 ->title('You do not have permission to restart this server.')
                 ->danger()
@@ -290,6 +303,19 @@ class AppPage extends Page
         $server = Filament::getTenant();
 
         return $server;
+    }
+
+    /**
+     * Checked live on every call. Public methods on this page can be invoked from the
+     * browser directly, so a flag set at mount time is display state only and never
+     * the thing that decides whether a write or restart happens.
+     */
+    private function allowed(SubuserPermission $permission): bool
+    {
+        $server = $this->server();
+
+        return !$server->isInConflictState()
+            && (bool) user()?->can($permission, $server);
     }
 
     private function deniedFiles(): void
