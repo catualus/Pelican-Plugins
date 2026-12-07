@@ -35,14 +35,14 @@ shortcuts.
 
 ### Where they are stored
 
-**In your browser's localStorage, per server. Nothing about them reaches the panel.**
+**In your browser's localStorage, per user and per server. Nothing about them reaches the
+panel.**
 
-That is a deliberate choice. They are a per-person, per-browser convenience; the panel gives
-plugins no durable per-user storage without a database migration, which this plugin does not
-want; and the application cache would lose them silently the first time it was cleared.
-localStorage is honest about what it is, costs the panel nothing, and keeps one subuser's
-pins out of another's dropdown. If localStorage is unavailable the preset shortcuts still
-work and these two sections simply never appear.
+That is a deliberate choice. They are a per-person, per-browser convenience, and
+localStorage is honest about what it is and costs the panel nothing. Because the key
+includes your user id, two people sharing a browser do not see each other's pins. They do
+not follow you to another browser. If localStorage is unavailable the preset shortcuts
+still work and these two sections simply never appear.
 
 There is deliberately **no global keyboard shortcut**. Binding a key in a screen where
 people type file names is a good way to cause a surprise.
@@ -89,10 +89,11 @@ default anchors *inside* the icon cluster instead:
 Don't use `tables::toolbar.end` - Filament renders that hook without passing scopes, so a
 scoped registration there never fires.
 
-**`cache_ttl`** - seconds to cache directory listings (default 600). The sidebar renders on
-every server-panel page, so without this the daemon would be probed on each one. A folder
-created outside the panel takes up to this long to show up; set `0` to always check live.
-Failed probes are never cached, so shortcuts return as soon as a downed node does.
+**`cache_ttl`** - seconds to cache directory listings (default 600). The toolbar re-renders
+with every search, sort and page change in the file manager, so without this the daemon
+would be probed on each one. A folder created outside the panel takes up to this long to
+show up; set `0` to always check live. Failed probes are cached for at most 15 seconds, so
+shortcuts return soon after a downed node does.
 
 Keep preset paths shallow - existence checking costs one listing per distinct parent
 directory. Root-level presets are effectively free after the first.

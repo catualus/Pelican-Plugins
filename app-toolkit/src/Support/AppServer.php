@@ -2,6 +2,7 @@
 
 namespace Catualus\AppToolkit\Support;
 
+use App\Facades\Activity;
 use App\Models\EggVariable;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
@@ -124,6 +125,8 @@ class AppServer
             return false;
         }
 
+        $this->audit('write', ['file' => '/' . ltrim($path, '/')]);
+
         $this->forget($server);
 
         return true;
@@ -211,5 +214,28 @@ class AppServer
     private function generationKey(Server $server): string
     {
         return 'app-toolkit:gen:' . $server->uuid;
+    }
+
+    /**
+     * Records a file change in the server's activity log, under the same events and
+     * properties the panel's own file manager uses, so changes made from these pages
+     * show up for the owner like any other. Never allowed to fail the change itself:
+     * the change has already happened by the time this runs.
+     *
+     * @param  array<string, mixed>  $properties
+     */
+    private function audit(string $event, array $properties): void
+    {
+        try {
+            $activity = Activity::event('server:file.' . $event);
+
+            foreach ($properties as $key => $value) {
+                $activity->property($key, $value);
+            }
+
+            $activity->log();
+        } catch (Throwable) {
+            // An audit failure is not a reason to report a successful write as failed.
+        }
     }
 }

@@ -2,10 +2,9 @@
     Pins and recent folders live in the browser's localStorage, not on the server.
 
     That is deliberate rather than a shortcut: they are a per-person, per-browser
-    convenience; the panel offers plugins no durable per-user storage without a database
-    migration; and putting them in the application cache would mean they quietly vanish
-    whenever it is cleared. localStorage is honest about what it is, costs the panel
-    nothing, and keeps one subuser's pins out of another's dropdown.
+    convenience, and localStorage is honest about what it is and costs the panel nothing.
+    The key includes the user id as well as the server, so two people using the same
+    browser do not see each other's pins.
 
     Each slot below is a real Filament dropdown item that is shown or hidden rather than
     markup built in an x-for. Hidden anchors cost nothing, and it means every item carries
@@ -18,6 +17,7 @@
 <div
     x-data="{
         key: @js($storageKey),
+        legacyKey: @js($legacyKey),
         base: @js($base),
         limit: @js($historyLimit),
         pinned: [],
@@ -30,7 +30,8 @@
 
         load() {
             try {
-                const saved = JSON.parse(window.localStorage.getItem(this.key) || '{}');
+                const raw = window.localStorage.getItem(this.key) ?? window.localStorage.getItem(this.legacyKey);
+                const saved = JSON.parse(raw || '{}');
                 this.pinned = Array.isArray(saved.pinned) ? saved.pinned.slice(0, this.limit) : [];
                 this.recent = Array.isArray(saved.recent) ? saved.recent.slice(0, this.limit) : [];
             } catch (e) {
@@ -50,13 +51,20 @@
         /* The file list's path is a route segment, not a query parameter, so the current
            folder is whatever follows the resource's own URL. */
         current() {
-            const here = decodeURIComponent(window.location.pathname);
-            const root = decodeURIComponent(new URL(this.base, window.location.origin).pathname);
+            let here, root;
 
-            return here.startsWith(root) ? here.slice(root.length).replace(/^\//, '') : '';
+            try {
+                here = decodeURIComponent(window.location.pathname);
+                root = decodeURIComponent(new URL(this.base, window.location.origin).pathname);
+            } catch (e) {
+                // A malformed % sequence must not take the whole toolbar down with it.
+                return '';
+            }
+
+            return here.startsWith(root) ? here.slice(root.length).replace(/^\/+|\/+$/g, '') : '';
         },
 
-        /* Matches the panel's own encode_path(): rawurlencode per segment. */
+        /* One encoding per segment, matching how the panel builds file manager URLs. */
         url(path) {
             return this.base + '/' + path.split('/').map(encodeURIComponent).join('/');
         },

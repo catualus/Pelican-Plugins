@@ -83,18 +83,27 @@ class WorkshopService
             return $cached;
         }
 
+        // Empty and failed answers are cached too, briefly: a WORKSHOP_ID that points at
+        // a single item rather than a collection always comes back empty, and without
+        // this every page load and chart asked Steam again.
+        $emptyTtl = min($ttl, 60);
+
         try {
             $ids = $this->children($collectionId);
 
             $addons = $ids === [] ? [] : $this->details($ids);
         } catch (Throwable) {
             // Steam being unreachable is not worth an error page - the caller shows
-            // an empty state, and nothing is cached so the next load retries.
+            // an empty state, and the short cache means it retries soon.
+            if ($emptyTtl > 0) {
+                Cache::put($key, [], $emptyTtl);
+            }
+
             return [];
         }
 
-        if ($ttl > 0 && $addons !== []) {
-            Cache::put($key, $addons, $ttl);
+        if ($ttl > 0) {
+            Cache::put($key, $addons, $addons === [] ? $emptyTtl : $ttl);
         }
 
         return $addons;

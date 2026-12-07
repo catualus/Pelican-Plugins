@@ -20,6 +20,13 @@ use Filament\Widgets\ChartWidget;
 abstract class GmodChart extends ChartWidget
 {
     /**
+     * No polling. Filament polls chart widgets every five seconds by default, and
+     * every chart here is fed by Steam, GitHub or a log download - so an open tab
+     * re-ran those every five seconds for data that changes over hours.
+     */
+    protected ?string $pollingInterval = null;
+
+    /**
      * Categorical colours, in the order they should be used.
      *
      * These are mid-range hues rather than the pale or deep ends of a ramp, because

@@ -2,6 +2,7 @@
 
 namespace Catualus\AppToolkit\Filament\Server\Pages;
 
+use App\Facades\Activity;
 use App\Enums\SubuserPermission;
 use App\Models\Server;
 use BackedEnum;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Livewire\Attributes\Locked;
+use Throwable;
 
 class AppPage extends Page
 {
@@ -81,6 +83,15 @@ class AppPage extends Page
         $this->restartable = $this->allowed(SubuserPermission::ControlRestart);
 
         $this->load();
+
+        // Showing .env is reading file contents, which the panel's own editor logs.
+        if ($this->hasEnv) {
+            try {
+                Activity::event('server:file.read')->property('file', '/.env')->log();
+            } catch (Throwable) {
+                // Never fail the page over an audit entry.
+            }
+        }
     }
 
     public function load(): void
