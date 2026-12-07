@@ -11,7 +11,7 @@ use Throwable;
 /**
  * Works out which Quick Access shortcuts to offer for a server.
  *
- * These shortcuts render in the sidebar on every server-panel page, so listings are
+ * These shortcuts render in the file manager toolbar, which re-renders often, so listings are
  * cached twice over: in-memory for the current request (scoped binding), and in the
  * application cache for quick-nav.cache_ttl seconds across requests.
  */
@@ -107,6 +107,19 @@ class QuickNavResolver
             if (is_array($cached)) {
                 return $this->listings[$key] = $cached;
             }
+
+            // A recent failure, remembered briefly (see below).
+            if ($cached === false) {
+                return $this->listings[$key] = null;
+            }
+        }
+
+        // The panel marks a node unreachable for a few seconds after a failed call
+        // (rc.5 onwards); asking it again inside that window only adds another timeout.
+        $node = $server->node;
+
+        if ($node !== null && method_exists($node, 'isUnreachable') && $node->isUnreachable()) {
+            return $this->listings[$key] = null;
         }
 
         try {
@@ -114,9 +127,15 @@ class QuickNavResolver
                 ->setServer($server)
                 ->getDirectory('/' . $path);
         } catch (Throwable) {
-            // Server is installing or suspended, or the node is down. Deliberately not
-            // cached, so shortcuts come back as soon as the node does. Callers decide
+            // Server is installing or suspended, or the node is down. Cached for a few
+            // seconds only: long enough that a file manager re-rendering on every
+            // search keystroke does not wait out the connect timeout each time, short
+            // enough that shortcuts come back as soon as the node does. Callers decide
             // whether this means "show everything" or "show nothing".
+            if ($ttl > 0) {
+                Cache::put($cacheKey, false, min($ttl, 15));
+            }
+
             return $this->listings[$key] = null;
         }
 

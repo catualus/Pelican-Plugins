@@ -70,10 +70,30 @@ class AddonInstaller
 
         $root = 'garrysmod/' . $entry['target'];
 
+        if ($update) {
+            // The update works in garrysmod/<target>. A copy anywhere else - most often
+            // addons/__disabled - would be left where it is while a second, enabled
+            // copy is placed beside it, and Wings reports success when asked to move a
+            // folder that is not there, so the "move aside" step cannot catch it.
+            if ($entry['installed_root'] !== $root) {
+                return $this->failed($id, $entry['name'], "{$entry['name']} is at {$entry['installed_path']}, not in {$root}. Enable it on the Addons page first, then update.");
+            }
+
+            // These hold the server owner's own configuration (DarkRP jobs, shipments
+            // and so on). Replacing the folder replaces that work.
+            if ($entry['holds_config']) {
+                return $this->failed($id, $entry['name'], "{$entry['name']} holds your own configuration, which an update would overwrite. Back it up and update it by hand.");
+            }
+        }
+
         // Fresh, because the whole install is a diff against this list - a listing a
         // minute out of date would make the extracted folder impossible to identify.
         $before = $this->gmod->directoryNames($server, $root, fresh: true);
         $replacing = $update ? (string) $entry['installed_folder'] : null;
+
+        if ($replacing !== null && !in_array($replacing, $before, true)) {
+            return $this->failed($id, $entry['name'], "{$root}/{$replacing} is not there any more. Reload the page and try again.");
+        }
 
         // A stray folder under the target name that is not the addon itself would be
         // silently overwritten by the rename, so refuse rather than guess.
@@ -281,7 +301,7 @@ class AddonInstaller
      */
     private function stepRecord(Server $server, array $plan): array
     {
-        $this->catalogue->recordInstall($server, $plan['id'], [
+        $recorded = $this->catalogue->recordInstall($server, $plan['id'], [
             'repo' => $plan['repo'],
             'ref' => $plan['ref'],
             'sha' => $this->catalogue->headSha($plan['repo'], $plan['ref']),
@@ -293,7 +313,11 @@ class AddonInstaller
         $this->gmod->forget($server);
         $this->catalogue->forgetManifest($server);
 
-        $plan['log'][] = 'Recorded the commit it came from.';
+        // The addon is in place either way; a missing record only means the Library
+        // cannot tell whether it is up to date, so this is a note, not a failure.
+        $plan['log'][] = $recorded
+            ? 'Recorded the commit it came from.'
+            : 'Installed, but the install record could not be updated safely, so update status will show as unknown.';
         $plan['stage'] = 'done';
         $plan['done'] = true;
         $plan['ok'] = true;

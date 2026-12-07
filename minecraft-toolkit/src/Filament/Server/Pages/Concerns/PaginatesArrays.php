@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
  *
  * Filament hands an array-backed table the current search term, sort and page and
  * expects the data source to have applied them - there is no query to push them
- * into. This does that once, so five pages do not each grow their own slightly
+ * into. This does that once, so each page does not grow its own slightly
  * different version of it.
  */
 trait PaginatesArrays
@@ -49,6 +49,37 @@ trait PaginatesArrays
             $perPage,
             $page,
         );
+    }
+
+    /**
+     * Resolves a bulk selection against every row rather than the page on screen.
+     *
+     * Without a resolver Filament takes the selection from the current page's
+     * records only, so "select all 400" followed by a bulk action acted on the fifty
+     * rows that happened to be visible. Explicitly picked rows are matched across the
+     * whole list; "select all" honours the current search, as it does on screen.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<int|string>  $keys
+     * @param  array<int|string>  $deselectedKeys
+     * @param  list<string>  $searchable
+     * @return Collection<int|string, array<string, mixed>>
+     */
+    protected function selectedArrayRecords(
+        array $rows,
+        array $keys,
+        array $deselectedKeys,
+        bool $isTrackingDeselectedKeys,
+        ?string $search,
+        array $searchable = [],
+    ): Collection {
+        if (!$isTrackingDeselectedKeys) {
+            return collect($rows)->keyBy('__key')->only($keys);
+        }
+
+        return collect($this->applySearch($rows, $search, $searchable))
+            ->keyBy('__key')
+            ->except($deselectedKeys);
     }
 
     /**

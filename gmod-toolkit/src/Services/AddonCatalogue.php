@@ -4,6 +4,7 @@ namespace Catualus\GmodToolkit\Services;
 
 use App\Models\Server;
 use Catualus\GmodToolkit\Support\GarrysMod;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -263,15 +264,67 @@ class AddonCatalogue
     /**
      * @param  array<string, mixed>  $record
      */
-    public function recordInstall(Server $server, string $id, array $record): void
+    public function recordInstall(Server $server, string $id, array $record): bool
     {
-        $manifest = $this->manifest($server);
-        $manifest[$id] = $record;
+        return $this->rewriteManifest($server, static function (array $manifest) use ($id, $record): array {
+            $manifest[$id] = $record;
 
-        $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+            return $manifest;
+        });
+    }
 
-        if ($json !== false && $this->gmod->put($server, self::MANIFEST, $json)) {
+    /**
+     * Read-modify-write of the manifest, done safely.
+     *
+     * Read fresh rather than from the per-request memo, under a lock so two installs
+     * finishing together cannot each write back a copy missing the other's entry, and
+     * never written when the read failed: treating "could not read" as "empty" would
+     * replace every other install record with the one being changed.
+     *
+     * @param  callable(array<string, mixed>): array<string, mixed>  $change
+     */
+    private function rewriteManifest(Server $server, callable $change): bool
+    {
+        $lock = Cache::lock('gmod-toolkit:manifest:' . $server->uuid, 30);
+
+        try {
+            $lock->block(10);
+        } catch (LockTimeoutException) {
+            return false;
+        }
+
+        try {
+            $read = $this->gmod->read($server, self::MANIFEST, 1048576);
+
+            if ($read['state'] === 'error') {
+                return false;
+            }
+
+            $current = [];
+
+            if ($read['state'] === 'ok' && trim($read['contents']) !== '') {
+                $decoded = json_decode($read['contents'], true);
+
+                // Present but not a JSON object: leave it for a person to look at.
+                if (!is_array($decoded)) {
+                    return false;
+                }
+
+                $current = $decoded;
+            }
+
+            $manifest = $change($current);
+            $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+            if ($json === false || !$this->gmod->put($server, self::MANIFEST, $json)) {
+                return false;
+            }
+
             $this->manifests[$server->uuid] = $manifest;
+
+            return true;
+        } finally {
+            $lock->release();
         }
     }
 
@@ -285,23 +338,15 @@ class AddonCatalogue
      */
     public function forgetInstall(Server $server, string $id): bool
     {
-        $manifest = $this->manifest($server);
-
-        if (!array_key_exists($id, $manifest)) {
+        if (!array_key_exists($id, $this->manifest($server))) {
             return true;
         }
 
-        unset($manifest[$id]);
+        return $this->rewriteManifest($server, static function (array $manifest) use ($id): array {
+            unset($manifest[$id]);
 
-        $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-
-        if ($json === false || !$this->gmod->put($server, self::MANIFEST, $json)) {
-            return false;
-        }
-
-        $this->manifests[$server->uuid] = $manifest;
-
-        return true;
+            return $manifest;
+        });
     }
 
     public function forgetManifest(Server $server): void

@@ -16,25 +16,77 @@ class PlayerListService
     public function __construct(private readonly Minecraft $minecraft) {}
 
     /**
+     * For display: an unreadable list shows as empty.
+     *
      * @return list<array<string, mixed>>
      */
     public function read(Server $server, string $list): array
     {
+        return $this->load($server, $list) ?? [];
+    }
+
+    /**
+     * Whether the list could be read at all, so the page can say so rather than
+     * showing "empty" and inviting someone to add to a file it could not parse.
+     */
+    public function readable(Server $server, string $list): bool
+    {
+        return $this->load($server, $list) !== null;
+    }
+
+    /**
+     * The entries, [] for a file that does not exist yet, or null when the file is
+     * there but could not be read or parsed.
+     *
+     * The null matters: every write here is read-modify-write, so treating "could not
+     * read" as "empty" would replace the whole list with the one change being made -
+     * one click wiping the op list, or lifting every ban.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    private function load(Server $server, string $list): ?array
+    {
         $file = $this->file($list);
 
         if ($file === null) {
+            return null;
+        }
+
+        $read = $this->minecraft->read($server, $file);
+
+        if ($read['state'] === 'missing') {
             return [];
         }
 
-        $contents = $this->minecraft->contents($server, $file);
+        if ($read['state'] === 'error') {
+            return null;
+        }
 
-        if ($contents === null || trim($contents) === '') {
+        // A UTF-8 BOM, which some editors add, would otherwise fail the decode.
+        $contents = trim(preg_replace('/^\xEF\xBB\xBF/', '', $read['contents']) ?? '');
+
+        if ($contents === '') {
             return [];
         }
 
         $decoded = json_decode($contents, true);
 
-        return is_array($decoded) ? array_values(array_filter($decoded, 'is_array')) : [];
+        if (!is_array($decoded) || !array_is_list($decoded)) {
+            return null;
+        }
+
+        return array_values(array_filter($decoded, 'is_array'));
+    }
+
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    private function unreadable(string $list): array
+    {
+        return [
+            'ok' => false,
+            'message' => ($this->file($list) ?? 'The list') . ' exists but could not be read or is not valid JSON, so nothing was changed. Fix or check the file in the file manager first.',
+        ];
     }
 
     /**
@@ -42,14 +94,7 @@ class PlayerListService
      */
     public function remove(Server $server, string $list, string $identifier): array
     {
-        $key = $list === 'banned-ips' ? 'ip' : 'uuid';
-
-        $entries = array_values(array_filter(
-            $this->read($server, $list),
-            fn (array $entry): bool => (string) ($entry[$key] ?? '') !== $identifier,
-        ));
-
-        return $this->write($server, $list, $entries, 'Removed.');
+        return $this->removeMany($server, $list, [$identifier]);
     }
 
     /**
@@ -71,7 +116,11 @@ class PlayerListService
         $key = $list === 'banned-ips' ? 'ip' : 'uuid';
         $wanted = array_flip($identifiers);
 
-        $before = $this->read($server, $list);
+        $before = $this->load($server, $list);
+
+        if ($before === null) {
+            return $this->unreadable($list);
+        }
 
         $entries = array_values(array_filter(
             $before,
@@ -107,7 +156,22 @@ class PlayerListService
         }
 
         if ($list === 'banned-ips') {
-            $entries = $this->read($server, $list);
+            if (filter_var($name, FILTER_VALIDATE_IP) === false) {
+                return ['ok' => false, 'message' => "{$name} is not an IP address."];
+            }
+
+            $entries = $this->load($server, $list);
+
+            if ($entries === null) {
+                return $this->unreadable($list);
+            }
+
+            foreach ($entries as $entry) {
+                if ((string) ($entry['ip'] ?? '') === $name) {
+                    return ['ok' => false, 'message' => "{$name} is already banned."];
+                }
+            }
+
             $entries[] = [
                 'ip' => $name,
                 'created' => now()->format('Y-m-d H:i:s O'),
@@ -119,16 +183,23 @@ class PlayerListService
             return $this->write($server, $list, $entries, "Banned {$name}.");
         }
 
+        // Read before the Mojang lookup, so an unreadable file is reported without
+        // spending a request on a change that is not going to be written.
+        $entries = $this->load($server, $list);
+
+        if ($entries === null) {
+            return $this->unreadable($list);
+        }
+
         $profile = $this->lookup($name);
 
         if ($profile === null) {
             return ['ok' => false, 'message' => "Mojang has no account called {$name}."];
         }
 
-        $entries = $this->read($server, $list);
-
         foreach ($entries as $entry) {
-            if (strcasecmp((string) ($entry['name'] ?? ''), $profile['name']) === 0) {
+            if (strcasecmp((string) ($entry['uuid'] ?? ''), $profile['uuid']) === 0
+                || strcasecmp((string) ($entry['name'] ?? ''), $profile['name']) === 0) {
                 return ['ok' => false, 'message' => "{$profile['name']} is already on that list."];
             }
         }

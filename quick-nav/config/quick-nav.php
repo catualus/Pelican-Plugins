@@ -33,11 +33,12 @@ return [
     |--------------------------------------------------------------------------
     |
     | Seconds to cache each directory listing used to decide whether a shortcut
-    | applies. The sidebar renders on every server-panel page, so without this the
-    | daemon would be probed on each one. Set to 0 to always check live.
+    | applies. The toolbar re-renders with every search, sort and page change in
+    | the file manager, so without this the daemon would be probed on each one.
+    | Set to 0 to always check live.
     |
     | A folder created outside the panel takes up to this long to appear as a
-    | shortcut. Failed probes are never cached.
+    | shortcut. Failed probes are cached for at most 15 seconds.
     |
     */
 

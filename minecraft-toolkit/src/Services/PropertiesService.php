@@ -97,10 +97,11 @@ class PropertiesService
     }
 
     /**
-     * @param  array<string, mixed>  $values
+     * @param  array<string, mixed>  $values  only the keys being changed
+     * @param  array<string, mixed>  $expected  what each of those was when the page loaded
      * @return array{ok: bool, message: string}
      */
-    public function save(Server $server, array $values): array
+    public function save(Server $server, array $values, array $expected = []): array
     {
         $raw = $this->minecraft->contents($server, self::FILE);
 
@@ -108,17 +109,29 @@ class PropertiesService
             return ['ok' => false, 'message' => 'Could not read server.properties.'];
         }
 
+        $file = PropertiesFile::parse($raw);
+        $current = $file->all();
         $normalised = [];
+        $conflicts = [];
 
         foreach ($values as $key => $value) {
-            $normalised[$key] = match (true) {
-                is_bool($value) => $value ? 'true' : 'false',
-                $value === null => '',
-                default => (string) $value,
-            };
+            $normalised[$key] = self::normalise($value);
+
+            // Changed on disk since the page loaded (the file editor, or the server
+            // rewriting the file on start): writing ours would silently undo that.
+            if (array_key_exists($key, $expected) && ($current[$key] ?? '') !== self::normalise($expected[$key])) {
+                $conflicts[] = $key;
+            }
         }
 
-        $updated = PropertiesFile::parse($raw)->merge($normalised)->render();
+        if ($conflicts !== []) {
+            return [
+                'ok' => false,
+                'message' => 'Changed on disk since this page loaded: ' . implode(', ', $conflicts) . '. Reload the page and make the change again.',
+            ];
+        }
+
+        $updated = $file->merge($normalised)->render();
 
         if ($updated === $raw) {
             return ['ok' => true, 'message' => 'No changes to save.'];
@@ -129,5 +142,14 @@ class PropertiesService
         }
 
         return ['ok' => true, 'message' => 'Saved. Restart the server for the changes to take effect.'];
+    }
+
+    private static function normalise(mixed $value): string
+    {
+        return match (true) {
+            is_bool($value) => $value ? 'true' : 'false',
+            $value === null => '',
+            default => (string) $value,
+        };
     }
 }

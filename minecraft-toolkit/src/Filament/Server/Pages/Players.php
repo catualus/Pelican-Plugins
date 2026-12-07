@@ -112,6 +112,14 @@ class Players extends MinecraftPage implements HasTable
                 recordsPerPage: $recordsPerPage,
                 searchable: ['label', 'identifier', 'reason'],
             ))
+            ->resolveSelectedRecordsUsing(fn (array $keys, array $deselectedKeys, bool $isTrackingDeselectedKeys) => $this->selectedArrayRecords(
+                rows: $this->rows(),
+                keys: $keys,
+                deselectedKeys: $deselectedKeys,
+                isTrackingDeselectedKeys: $isTrackingDeselectedKeys,
+                search: $this->getTableSearch(),
+                searchable: ['label', 'identifier', 'reason'],
+            ))
             ->searchable()
             ->searchPlaceholder($isIps ? 'Filter by IP' : 'Filter by name or UUID')
             ->paginated([25, 50, 100, 'all'])

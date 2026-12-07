@@ -86,6 +86,14 @@ class Mods extends MinecraftPage implements HasTable
                 recordsPerPage: $recordsPerPage,
                 searchable: ['name', 'file'],
             ))
+            ->resolveSelectedRecordsUsing(fn (array $keys, array $deselectedKeys, bool $isTrackingDeselectedKeys) => $this->selectedArrayRecords(
+                rows: $this->filtered(),
+                keys: $keys,
+                deselectedKeys: $deselectedKeys,
+                isTrackingDeselectedKeys: $isTrackingDeselectedKeys,
+                search: $this->getTableSearch(),
+                searchable: ['name', 'file'],
+            ))
             ->searchable()
             ->searchPlaceholder('Filter by name or filename')
             ->paginated([25, 50, 100, 'all'])

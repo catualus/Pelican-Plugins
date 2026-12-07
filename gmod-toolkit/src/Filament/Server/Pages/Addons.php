@@ -101,6 +101,14 @@ class Addons extends GmodPage implements HasTable
                 recordsPerPage: $recordsPerPage,
                 searchable: ['name'],
             ))
+            ->resolveSelectedRecordsUsing(fn (array $keys, array $deselectedKeys, bool $isTrackingDeselectedKeys) => $this->selectedArrayRecords(
+                rows: $this->filtered(),
+                keys: $keys,
+                deselectedKeys: $deselectedKeys,
+                isTrackingDeselectedKeys: $isTrackingDeselectedKeys,
+                search: $this->getTableSearch(),
+                searchable: ['name'],
+            ))
             ->searchable()
             ->searchPlaceholder('Filter by folder name')
             ->paginated([25, 50, 100, 'all'])

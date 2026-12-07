@@ -34,7 +34,11 @@ final class PropertiesFile
         $body = rtrim($raw, "\r\n");
         $file->trailer = substr($raw, strlen($body));
 
-        foreach (preg_split('/\R/', $body) ?: [] as $line) {
+        // Explicit line endings, not \R: without the u flag \R also matches the single
+        // bytes 0x85, 0x0B and 0x0C, and 0x85 is the second byte of common UTF-8
+        // characters (Cyrillic small ha, Polish a-ogonek), so a motd containing one was split
+        // mid-character and the untouched line came back corrupted on save.
+        foreach (preg_split('/\r\n|\n|\r/', $body) ?: [] as $line) {
             $trimmed = ltrim($line);
 
             if ($trimmed === '' || str_starts_with($trimmed, '#') || str_starts_with($trimmed, '!')) {

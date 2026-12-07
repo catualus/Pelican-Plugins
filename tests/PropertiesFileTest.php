@@ -173,4 +173,17 @@ final class PropertiesFileTest extends TestCase
 
         $this->assertSame($raw, PropertiesFile::parse($raw)->merge([])->render());
     }
+
+    #[Test]
+    public function a_utf8_value_containing_byte_0x85_is_not_split(): void
+    {
+        // Cyrillic small ha is D1 85. A byte-mode \R treats 0x85 as a line break,
+        // which split this untouched line in two on any save.
+        $raw = "motd=Privet \xD1\x85 mir\nmax-players=20\n";
+
+        $this->assertSame(
+            "motd=Privet \xD1\x85 mir\nmax-players=30\n",
+            PropertiesFile::parse($raw)->merge(['max-players' => '30'])->render(),
+        );
+    }
 }

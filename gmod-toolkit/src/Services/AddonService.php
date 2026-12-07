@@ -64,9 +64,10 @@ class AddonService
             }
 
             $addons[] = [
-                // Table records are keyed on this; the folder name is already unique
-                // within addons/ and survives a re-render, which is what Livewire needs.
-                '__key' => $name,
+                // Table records are keyed on this. The folder name alone is not unique:
+                // the same name can sit in both addons/ and addons/__disabled, and two
+                // records with one key made Filament drop one of them.
+                '__key' => ($enabled ? 'on:' : 'off:') . $name,
                 'name' => $name,
                 'enabled' => $enabled,
                 'path' => $directory . '/' . $name,

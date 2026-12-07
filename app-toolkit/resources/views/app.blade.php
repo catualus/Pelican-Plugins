@@ -45,8 +45,11 @@
 
             @unless ($deploy['has_git_dir'])
                 <x-filament::callout color="info" icon="tabler-git-branch" style="margin-top: 0.75rem;">
-                    No <code>.git</code> directory on disk yet, so the repository has not been
-                    cloned. The first start will clone it.
+                    <x-slot name="description">
+                        No <code>.git</code> directory on disk, so the repository has not been
+                        cloned. The stock Node.js and Python eggs clone during installation and
+                        only pull on start, so reinstall the server to clone it.
+                    </x-slot>
                 </x-filament::callout>
             @endunless
         @else
@@ -161,7 +164,7 @@
                                     x-ref="value"
                                     type="text"
                                     x-bind:type="(! secret || all || shown[{{ $keyJs }}]) ? 'text' : 'password'"
-                                    wire:model.live.debounce.500ms="envValues.{{ $key }}"
+                                    wire:model.live.debounce.500ms="envValues.{{ $this->slot($key) }}"
                                     :disabled="! $writable"
                                 />
                             </x-filament::input.wrapper>

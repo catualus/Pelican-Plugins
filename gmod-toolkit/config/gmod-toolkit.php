@@ -258,7 +258,9 @@ return [
             'target' => 'addons',
             'folder' => 'wire',
             'requires' => [],
-            'detect' => ['wiremod', 'wire-extras'],
+            // Not wire-extras: that is a separate addon, and matching it here made
+            // Uninstall and Update act on it as if it were Wiremod.
+            'detect' => ['wiremod'],
         ],
 
         [
@@ -272,7 +274,8 @@ return [
             'target' => 'addons',
             'folder' => 'improved-stacker',
             'requires' => [],
-            'detect' => ['stacker', 'stacker-fixed'],
+            // Not plain "stacker": that is the original Stacker, a different addon.
+            'detect' => ['stacker-fixed'],
             'workshop_id' => '264467687',
         ],
 
@@ -287,7 +290,8 @@ return [
             'target' => 'addons',
             'folder' => 'improved-weight',
             'requires' => [],
-            'detect' => ['weight'],
+            // Not plain "weight", which is too generic to be sure it is this addon.
+            'detect' => [],
         ],
 
         [

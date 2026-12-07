@@ -123,8 +123,10 @@ pwsh ./build.ps1
 
 ### Requirements
 
-- Pelican Panel (developed against `1.0.0-beta38`, which ships Filament 5 and Livewire 4;
-  Pelican is still in beta and its plugin API can move between versions)
+- Pelican Panel `1.0.0-beta38` or later (Filament 5, Livewire 4). Developed against
+  `1.0.0-beta38`; every panel API the plugins use has been checked against `1.0.0-rc.5`,
+  which also needs PHP 8.4 or later. Pelican is not yet at a stable 1.0 and its plugin API
+  can still move between versions.
 - No Composer packages, no API keys, no database migrations
 
 ### Permissions

@@ -8,6 +8,8 @@ use App\Models\Server;
 use Catualus\QuickNav\Services\QuickNavResolver;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\View\View;
+use Livewire\Livewire;
+use Throwable;
 
 class QuickNavToolbar
 {
@@ -26,8 +28,16 @@ class QuickNavToolbar
             return '';
         }
 
-        $shortcuts = app(QuickNavResolver::class)->shortcuts($server);
         $historyLimit = max(0, (int) config('quick-nav.history_limit', 6));
+
+        // From rc.5 the file list loads deferred, so its first render never contacts
+        // the node. Resolving shortcuts probes directories, which would undo that, so
+        // they are left out until the table has loaded; the component re-renders
+        // then and this hook runs again with them. Pins and recents need no node and
+        // are shown straight away.
+        $shortcuts = self::tableLoaded()
+            ? app(QuickNavResolver::class)->shortcuts($server)
+            : [];
 
         // With no preset shortcuts, pins and history are still worth the button - they
         // work on any server. With those switched off too there is genuinely nothing to
@@ -48,10 +58,33 @@ class QuickNavToolbar
             // so building a URL for an arbitrary folder means appending to this.
             'base' => rtrim(ListFiles::getUrl(), '/'),
 
-            // Pins and history are per server and live in the browser - see the view.
-            'storageKey' => 'quick-nav:' . $server->uuid,
+            // Pins and history live in the browser - see the view. Keyed per user as
+            // well as per server, so two people sharing a browser do not share pins.
+            'storageKey' => 'quick-nav:' . user()?->id . ':' . $server->uuid,
+
+            // The key older versions used, read when the new one is empty so existing pins carry over.
+            'legacyKey' => 'quick-nav:' . $server->uuid,
 
             'historyLimit' => $historyLimit,
         ]);
+    }
+
+    /**
+     * Whether the file manager's deferred table has loaded. True on panels without
+     * deferred loading, where there is nothing to wait for.
+     */
+    private static function tableLoaded(): bool
+    {
+        try {
+            $component = Livewire::current();
+        } catch (Throwable) {
+            return true;
+        }
+
+        if (!is_object($component) || !method_exists($component, 'isTableLoaded')) {
+            return true;
+        }
+
+        return (bool) $component->isTableLoaded();
     }
 }

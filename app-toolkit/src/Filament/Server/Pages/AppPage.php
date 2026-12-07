@@ -2,6 +2,7 @@
 
 namespace Catualus\AppToolkit\Filament\Server\Pages;
 
+use App\Facades\Activity;
 use App\Enums\SubuserPermission;
 use App\Models\Server;
 use BackedEnum;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Livewire\Attributes\Locked;
+use Throwable;
 
 class AppPage extends Page
 {
@@ -81,6 +83,15 @@ class AppPage extends Page
         $this->restartable = $this->allowed(SubuserPermission::ControlRestart);
 
         $this->load();
+
+        // Showing .env is reading file contents, which the panel's own editor logs.
+        if ($this->hasEnv) {
+            try {
+                Activity::event('server:file.read')->property('file', '/.env')->log();
+            } catch (Throwable) {
+                // Never fail the page over an audit entry.
+            }
+        }
     }
 
     public function load(): void
@@ -98,7 +109,7 @@ class AppPage extends Page
         $this->envValues = [];
 
         foreach ($this->env as $entry) {
-            $this->envValues[$entry['key']] = $entry['value'];
+            $this->envValues[$this->slot($entry['key'])] = $entry['value'];
         }
 
         $this->envOriginal = $this->envValues;
@@ -106,7 +117,9 @@ class AppPage extends Page
 
     public function isDirty(string $key): bool
     {
-        return ($this->envValues[$key] ?? null) !== ($this->envOriginal[$key] ?? null);
+        $slot = $this->slot($key);
+
+        return ($this->envValues[$slot] ?? null) !== ($this->envOriginal[$slot] ?? null);
     }
 
     /**
@@ -115,7 +128,7 @@ class AppPage extends Page
     public function dirtyKeys(): array
     {
         return array_values(array_filter(
-            array_keys($this->envValues),
+            array_column($this->env, 'key'),
             fn (string $key): bool => $this->isDirty($key),
         ));
     }
@@ -221,14 +234,39 @@ class AppPage extends Page
             return;
         }
 
-        $result = app(EnvService::class)->save($this->server(), $this->envValues);
+        // Only what was edited, with what it was when the page loaded: writing every
+        // value back would undo changes made elsewhere since, and the expected values
+        // let the save refuse when a key being changed was itself changed elsewhere.
+        $changes = [];
+        $expected = [];
+
+        foreach ($this->dirtyKeys() as $key) {
+            $changes[$key] = $this->envValues[$this->slot($key)] ?? null;
+            $expected[$key] = $this->envOriginal[$this->slot($key)] ?? null;
+        }
+
+        $result = app(EnvService::class)->save($this->server(), $changes, $expected);
 
         Notification::make()
             ->title($result['message'])
             ->status($result['ok'] ? 'success' : 'danger')
             ->send();
 
-        $this->load();
+        // A failed save keeps the edits on screen.
+        if ($result['ok']) {
+            $this->load();
+        }
+    }
+
+    /**
+     * The key a variable's value is stored under in $envValues and $envOriginal.
+     *
+     * Hex, because wire:model treats dots as nested paths: bound by its real name, a
+     * key like spring.datasource.url rendered empty and saving it crashed.
+     */
+    public function slot(string $key): string
+    {
+        return 'k' . bin2hex($key);
     }
 
     public function addKey(string $key, string $value): void

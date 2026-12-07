@@ -2,8 +2,10 @@
 
 namespace Catualus\GmodToolkit\Support;
 
+use App\Facades\Activity;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -69,13 +71,32 @@ class GarrysMod
             return $this->listings[$key] = $cached;
         }
 
+        // A failed listing is remembered for a few seconds. These run from canAccess()
+        // and navigation labels on every server-panel page, so with the node down each
+        // page otherwise waited out the daemon's connect timeout once per check.
+        if (!$fresh && $ttl > 0 && Cache::get($cacheKey) === false) {
+            return $this->listings[$key] = null;
+        }
+
+        // The panel marks a node unreachable for a few seconds after a failed call
+        // (rc.5 onwards); asking it again inside that window only adds another timeout.
+        $node = $server->node;
+
+        if ($node !== null && method_exists($node, 'isUnreachable') && $node->isUnreachable()) {
+            return $this->listings[$key] = null;
+        }
+
         try {
             $entries = app(DaemonFileRepository::class)
                 ->setServer($server)
                 ->getDirectory('/' . trim($path, '/'));
         } catch (Throwable) {
-            // Missing directory, server installing, or node down. Never cached, so it
-            // recovers as soon as the server does.
+            // Missing directory, server installing, or node down. Cached only briefly,
+            // so it recovers as soon as the server does.
+            if ($ttl > 0) {
+                Cache::put($cacheKey, false, min($ttl, 15));
+            }
+
             return $this->listings[$key] = null;
         }
 
@@ -99,6 +120,30 @@ class GarrysMod
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Reads a file, telling "it does not exist" apart from "it could not be read".
+     *
+     * contents() collapses both to null, which is right for display but not before
+     * a read-modify-write: treating a passing Wings failure as an empty file and
+     * writing the result back destroys what was in it.
+     *
+     * @return array{state: 'ok'|'missing'|'error', contents: string}
+     */
+    public function read(Server $server, string $path, ?int $maxBytes = null): array
+    {
+        try {
+            $contents = app(DaemonFileRepository::class)
+                ->setServer($server)
+                ->getContent('/' . ltrim($path, '/'), $maxBytes ?? (int) config('gmod-toolkit.max_log_bytes', 16777216));
+        } catch (FileNotFoundException) {
+            return ['state' => 'missing', 'contents' => ''];
+        } catch (Throwable) {
+            return ['state' => 'error', 'contents' => ''];
+        }
+
+        return ['state' => 'ok', 'contents' => $contents];
     }
 
     /**
@@ -150,6 +195,8 @@ class GarrysMod
         } catch (Throwable) {
             return false;
         }
+
+        $this->audit('write', ['file' => '/' . ltrim($path, '/')]);
 
         $this->forget($server);
 
@@ -266,6 +313,8 @@ class GarrysMod
             return ['ok' => false, 'message' => $this->reason($e)];
         }
 
+        $this->audit('decompress', ['directory' => '/' . trim($root, '/'), 'file' => $file]);
+
         $this->forget($server);
 
         return ['ok' => true, 'message' => 'Extracted.'];
@@ -280,6 +329,13 @@ class GarrysMod
         } catch (Throwable) {
             return false;
         }
+
+        $this->audit('rename', [
+            'directory' => '/' . trim($root, '/'),
+            'files' => [['from' => $from, 'to' => $to]],
+            'from' => $from,
+            'to' => $to,
+        ]);
 
         $this->forget($server);
 
@@ -299,6 +355,8 @@ class GarrysMod
             return false;
         }
 
+        $this->audit('delete', ['directory' => '/' . trim($root, '/'), 'files' => $files]);
+
         $this->forget($server);
 
         return true;
@@ -313,6 +371,8 @@ class GarrysMod
         } catch (Throwable) {
             return false;
         }
+
+        $this->audit('create-directory', ['directory' => '/' . trim($path, '/') . '/', 'name' => $name]);
 
         $this->forget($server);
 
@@ -363,6 +423,8 @@ class GarrysMod
         } catch (Throwable) {
             return false;
         }
+
+        $this->audit('write', ['file' => '/' . ltrim($path, '/')]);
 
         $this->forget($server);
 
@@ -417,5 +479,28 @@ class GarrysMod
     private function generationKey(Server $server): string
     {
         return 'gmod-toolkit:gen:' . $server->uuid;
+    }
+
+    /**
+     * Records a file change in the server's activity log, under the same events and
+     * properties the panel's own file manager uses, so changes made from these pages
+     * show up for the owner like any other. Never allowed to fail the change itself:
+     * the change has already happened by the time this runs.
+     *
+     * @param  array<string, mixed>  $properties
+     */
+    private function audit(string $event, array $properties): void
+    {
+        try {
+            $activity = Activity::event('server:file.' . $event);
+
+            foreach ($properties as $key => $value) {
+                $activity->property($key, $value);
+            }
+
+            $activity->log();
+        } catch (Throwable) {
+            // An audit failure is not a reason to report a successful write as failed.
+        }
     }
 }

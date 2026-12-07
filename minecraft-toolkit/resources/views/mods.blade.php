@@ -7,14 +7,16 @@
                 {{ count($crashes) }} recent crash {{ Str::plural('report', count($crashes)) }}
             </x-slot>
 
-            @if ($latest['culprit'])
-                The newest one points at <code>{{ $latest['culprit'] }}</code>.
-            @elseif ($latest['exception'])
-                The newest one is <code>{{ Str::limit($latest['exception'], 140) }}</code>.
-            @else
-                Open them to see what failed.
-            @endif
-            Use <strong>Crash reports</strong> above to read them, then disable the culprit below.
+            <x-slot name="description">
+                @if ($latest['culprit'])
+                    The newest one points at <code>{{ $latest['culprit'] }}</code>.
+                @elseif ($latest['exception'])
+                    The newest one is <code>{{ Str::limit($latest['exception'], 140) }}</code>.
+                @else
+                    Open them to see what failed.
+                @endif
+                Use <strong>Crash reports</strong> above to read them, then disable the culprit below.
+            </x-slot>
         </x-filament::callout>
     @endif
 
@@ -22,8 +24,10 @@
         <x-filament::callout color="warning" icon="tabler-refresh">
             <x-slot name="heading">Changes are on disk but not in effect</x-slot>
 
-            Enabling and disabling only renames files. The server reads this directory at
-            startup, so nothing you just changed applies until it restarts.
+            <x-slot name="description">
+                Enabling and disabling only renames files. The server reads this directory at
+                startup, so nothing you just changed applies until it restarts.
+            </x-slot>
         </x-filament::callout>
     @endif
 
