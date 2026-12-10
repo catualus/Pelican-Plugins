@@ -34,7 +34,7 @@ alphabetically among dozens of names.
 - **Filters** for enabled/disabled and "erroring now".
 - **Scan disk usage** measures what each addon costs on disk and charts it. This is an
   explicit action rather than something the page does on load, because the daemon cannot
-  report a directory's size — the only way to get it is to walk the tree, one request per
+  report a directory's size - the only way to get it is to walk the tree, one request per
   folder. It runs a few addons at a time and shows a progress bar, which addon it is
   measuring, and how many daemon requests it has spent, so a large addons folder does not
   mean staring at a frozen button. It can be stopped, and says plainly when a folder was
@@ -133,7 +133,7 @@ and extract an archive in place. So an install is:
 7. record the repository, branch and commit in `addons/.gmod-toolkit-installed.json`
 
 Each of those is a separate step with its own request, and the page shows which one it is on,
-a progress bar and a running log — so a large addon is not a frozen button, and a failure
+a progress bar and a running log - so a large addon is not a frozen button, and a failure
 names the step it failed at.
 
 Step 4 diffs rather than predicting GitHub's `<repo>-<branch>` naming, so a change in how
@@ -141,7 +141,7 @@ GitHub names its archives cannot leave a half-installed addon behind.
 
 **Step 5 exists because it once went wrong.** An earlier version ran the whole sequence in
 one go and trusted each daemon call's response. When an addon silently failed to appear it
-still reported success and wrote a manifest entry saying it was installed — which is worse
+still reported success and wrote a manifest entry saying it was installed - which is worse
 than failing, because the record then disagrees with the disk. Nothing is believed now: if
 the folder is not there when the directory is read back, the install fails, says so, and
 records nothing. Where the manifest and the filesystem do disagree, the library says
@@ -153,7 +153,7 @@ leaves you with a working addon rather than none.
 **Why the panel does the downloading.** The daemon has its own remote-download endpoint,
 and using it would be the obvious choice. It refuses, with
 `downloader: request is missing ContentLength`, because it checks a download against the
-server's disk quota before writing it — and GitHub builds archives on demand and streams
+server's disk quota before writing it - and GitHub builds archives on demand and streams
 them chunked, so no GitHub archive URL ever sends a `Content-Length`. No amount of
 retrying fixes that, so the bytes go through the panel instead.
 
@@ -167,7 +167,7 @@ That manifest is what makes the update status possible: it compares the commit e
 was installed at against its branch head on GitHub, and the table says **Up to date**,
 **Update available** or **Installed**. The lookup happens on page load, but it is cached for
 hours and capped per load (`github_lookups_per_load`), because unauthenticated GitHub allows
-sixty requests an hour. An addon GitHub did not answer for is reported as *Installed* —
+sixty requests an hour. An addon GitHub did not answer for is reported as *Installed* - 
 never as *up to date*, because not having checked is not the same as knowing.
 **Check for updates** asks again immediately, ignoring the cache.
 
@@ -184,14 +184,14 @@ cannot work. (Improved Stacker is on the workshop *and* on GitHub, so it install
 ### Removing one again
 
 **Uninstall** deletes the folder and clears its record. It only appears when the folder is
-genuinely on disk, and it removes the folder the catalogue actually found — which may be
-under one of the entry's aliases, or sitting in `addons/__disabled` — rather than the name
+genuinely on disk, and it removes the folder the catalogue actually found - which may be
+under one of the entry's aliases, or sitting in `addons/__disabled` - rather than the name
 it would have used had it installed the addon itself. As with installing, the directory is
 read back afterwards and nothing is recorded until the folder is really gone.
 
 The confirmation says what will be lost, and says it more loudly for entries that exist to
 hold your own configuration: deleting `darkrpmodification` throws away your jobs and
-entities, not just an addon. It also points at the reversible option — disabling on the
+entities, not just an addon. It also points at the reversible option - disabling on the
 Addons page moves a folder into `addons/__disabled` and can be undone.
 
 An addon whose record says installed but whose folder is gone shows as **Missing**, and gets
@@ -201,7 +201,7 @@ because a missing folder usually means you moved or deleted it yourself, and off
 
 ### Permissions
 
-Installing needs `file.create`, `file.archive` and `file.update` — all three, because the
+Installing needs `file.create`, `file.archive` and `file.update` - all three, because the
 install is several daemon operations and failing half way through would leave a folder full
 of zip. Uninstalling additionally needs `file.delete`, which the panel treats as a separate
 permission for good reason: being trusted to add files is not the same as being trusted to
@@ -226,7 +226,7 @@ alone cannot tell GMod from CS2.
 - **`catalogue`** / **`presets`** - what the Addon library offers. Add your own entries here.
 - **`error_logs`** - which files to digest, their labels, and the hint shown when absent.
 - **`darkrp_paths`** - shortcut folders; each is existence-checked before being shown.
-- **`client_download_mbps`** (50) - line speed used for the "a new player waits about…"
+- **`client_download_mbps`** (50) - line speed used for the "a new player waits about..."
   estimate. Set it to something like what your players actually have.
 - **`cache_ttl`** (60s) - directory listing cache.
 - **`workshop_cache_ttl`** (900s) - Steam response cache; Steam rate limits, so keep it generous.

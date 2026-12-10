@@ -11,8 +11,11 @@ namespace Catualus\AppToolkit\Support;
  */
 final class DotEnvFile
 {
-    /** @var list<array{type: string, raw: ?string, key?: string, value?: string, export?: bool, quote?: string}> */
+    /** @var list<array{type: string, raw: ?string, key?: string, value?: string, export?: bool, quote?: string, suffix?: string, multiline?: bool}> */
     private array $lines = [];
+
+    /** A UTF-8 byte order mark the file started with, written back as it was. */
+    private string $bom = '';
 
     /** The file's own line ending, so a CRLF file does not come back as LF. */
     private string $eol = "\n";
@@ -28,6 +31,13 @@ final class DotEnvFile
     {
         $file = new self();
 
+        // A BOM would otherwise become part of the first key, hiding it from the
+        // editor and making it impossible to change.
+        if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+            $file->bom = "\xEF\xBB\xBF";
+            $raw = substr($raw, 3);
+        }
+
         $file->eol = str_contains($raw, "\r\n") ? "\r\n" : "\n";
 
         $body = rtrim($raw, "\r\n");
@@ -36,7 +46,11 @@ final class DotEnvFile
         // Explicit line endings, not \R: without the u flag \R also matches the single
         // bytes 0x85, 0x0B and 0x0C, and 0x85 occurs inside common UTF-8 characters,
         // which would split a line mid-character and corrupt it on save.
-        foreach (preg_split('/\r\n|\n|\r/', $body) ?: [] as $line) {
+        $physical = preg_split('/\r\n|\n|\r/', $body) ?: [];
+        $count = count($physical);
+
+        for ($n = 0; $n < $count; $n++) {
+            $line = $physical[$n];
             $trimmed = trim($line);
 
             if ($trimmed === '' || str_starts_with($trimmed, '#')) {
@@ -70,15 +84,43 @@ final class DotEnvFile
                 continue;
             }
 
-            [$value, $quote] = self::readValue($rest);
+            $raw = $line;
+            $multiline = false;
+
+            // A quoted value whose closing quote is on a later line (a PEM key, a
+            // JSON blob). dotenv loaders read these as one value with real newlines,
+            // so the whole block is one entry and keeps its lines verbatim.
+            if (($rest[0] ?? '') === '"' || ($rest[0] ?? '') === "'") {
+                $quote = $rest[0];
+                $end = $n;
+
+                while (self::closingQuote($rest, $quote) === null && $end + 1 < $count) {
+                    $end++;
+                    $rest .= "\n" . $physical[$end];
+                }
+
+                if ($end > $n && self::closingQuote($rest, $quote) !== null) {
+                    $raw = implode($file->eol, array_slice($physical, $n, $end - $n + 1));
+                    $multiline = true;
+                    $n = $end;
+                } elseif ($end > $n) {
+                    // Never closed: not a value any loader would read. Keep the line
+                    // untouched and carry on from the next one.
+                    $rest = substr($rest, 0, strpos($rest, "\n"));
+                }
+            }
+
+            [$value, $quote, $suffix] = self::readValue($rest);
 
             $file->lines[] = [
                 'type' => 'entry',
-                'raw' => $line,
+                'raw' => $raw,
                 'key' => $key,
                 'value' => $value,
                 'export' => $export,
                 'quote' => $quote,
+                'suffix' => $suffix,
+                'multiline' => $multiline,
             ];
         }
 
@@ -99,6 +141,25 @@ final class DotEnvFile
         }
 
         return $values;
+    }
+
+    /**
+     * Keys whose value spans several lines. The editor cannot show those faithfully in
+     * a single-line input, so callers treat them as read-only.
+     *
+     * @return list<string>
+     */
+    public function multilineKeys(): array
+    {
+        $keys = [];
+
+        foreach ($this->lines as $line) {
+            if ($line['type'] === 'entry' && $line['multiline']) {
+                $keys[] = $line['key'];
+            }
+        }
+
+        return $keys;
     }
 
     /**
@@ -136,11 +197,16 @@ final class DotEnvFile
                 continue;
             }
 
-            $out[] = ($line['export'] ? 'export ' : '')
-                . $line['key'] . '=' . self::quote($line['value'], $line['quote']);
+            $value = $line['multiline']
+                ? self::quoteMultiline($line['value'], $line['quote'], $this->eol)
+                : self::quote($line['value'], $line['quote']);
+
+            // The suffix is whatever followed the value - an inline comment, usually -
+            // and belongs to the line, not to the value being replaced.
+            $out[] = ($line['export'] ? 'export ' : '') . $line['key'] . '=' . $value . $line['suffix'];
         }
 
-        return implode($this->eol, $out) . $this->trailer;
+        return $this->bom . implode($this->eol, $out) . $this->trailer;
     }
 
     /**
@@ -171,12 +237,13 @@ final class DotEnvFile
     }
 
     /**
-     * @return array{string, string}  the value and which quote style held it
+     * @return array{string, string, string}  the value, which quote style held it, and
+     *                                        what followed it on the line
      */
     private static function readValue(string $rest): array
     {
         if ($rest === '') {
-            return ['', ''];
+            return ['', '', ''];
         }
 
         $first = $rest[0];
@@ -188,14 +255,18 @@ final class DotEnvFile
                 $inner = substr($rest, 1, $end - 1);
 
                 // Only double quotes process escapes, same as dotenv itself.
-                return [$first === '"' ? self::unescape($inner) : $inner, $first];
+                return [$first === '"' ? self::unescape($inner) : $inner, $first, substr($rest, $end + 1)];
             }
         }
 
-        // Unquoted values end at an inline comment.
-        $hash = strpos($rest, ' #');
+        // Unquoted values end at an inline comment, which is kept with its spacing.
+        if (preg_match('/^(.*?)(\s+#.*)$/s', $rest, $match)) {
+            return [$match[1], '', $match[2]];
+        }
 
-        return [rtrim($hash === false ? $rest : substr($rest, 0, $hash)), ''];
+        $value = rtrim($rest);
+
+        return [$value, '', substr($rest, strlen($value))];
     }
 
     private static function closingQuote(string $rest, string $quote): ?int
@@ -217,13 +288,25 @@ final class DotEnvFile
         return null;
     }
 
+    /**
+     * One left-to-right pass, so `\\n` is a backslash followed by `n` rather than a
+     * backslash followed by a newline - which is what sequential str_replace calls
+     * produced, turning `C:\\new` into `C:` + newline + `ew`.
+     */
     private static function unescape(string $value): string
     {
-        return str_replace(
-            ['\\n', '\\r', '\\t', '\\"', '\\\\'],
-            ["\n", "\r", "\t", '"', '\\'],
+        return preg_replace_callback(
+            '/\\\\(.)/s',
+            static fn (array $m): string => match ($m[1]) {
+                'n' => "\n",
+                'r' => "\r",
+                't' => "\t",
+                '"' => '"',
+                '\\' => '\\',
+                default => '\\' . $m[1],
+            },
             $value,
-        );
+        ) ?? $value;
     }
 
     /**
@@ -236,7 +319,9 @@ final class DotEnvFile
             ? false
             : (bool) preg_match('/[\s#"\'\\\\$]/', $value);
 
-        if ($existing === "'" && !str_contains($value, "'")) {
+        $singleSafe = !str_contains($value, "'") && !preg_match('/[\r\n]/', $value);
+
+        if ($existing === "'" && $singleSafe) {
             return "'" . $value . "'";
         }
 
@@ -244,6 +329,25 @@ final class DotEnvFile
             return $value;
         }
 
+        // Double quotes let dotenv loaders expand `$NAME`; single quotes are literal
+        // in every one of them, so a value with a `$` in it stays the value typed.
+        if (str_contains($value, '$') && $singleSafe) {
+            return "'" . $value . "'";
+        }
+
         return '"' . str_replace(['\\', '"', "\n", "\r", "\t"], ['\\\\', '\\"', '\\n', '\\r', '\\t'], $value) . '"';
+    }
+
+    /**
+     * Writes a multi-line value back the way it came: real line breaks inside the
+     * quotes, in the file's own line ending.
+     */
+    private static function quoteMultiline(string $value, string $existing, string $eol): string
+    {
+        if ($existing === "'" && !str_contains($value, "'")) {
+            return "'" . str_replace("\n", $eol, $value) . "'";
+        }
+
+        return '"' . str_replace(['\\', '"', "\n"], ['\\\\', '\\"', $eol], $value) . '"';
     }
 }

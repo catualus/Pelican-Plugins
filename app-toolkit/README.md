@@ -30,6 +30,12 @@ something that is not going to happen.
 
 Requires `control.restart`.
 
+The repository address is a startup variable and often carries an access token
+(`https://user:token@github.com/...`), so it is shown only where the panel's own Startup
+page would show it: to users with `startup.read`, and only when the egg marks
+`GIT_ADDRESS` as user-viewable. Even then any credentials are stripped from the displayed
+URL. Everyone else sees that the server is deployed from a repository, but not which.
+
 ## Environment
 
 `.env` as an editable list, with values whose keys look secret (`TOKEN`, `SECRET`, `KEY`,
@@ -43,7 +49,7 @@ The 1.0 version of this silently did nothing, and the reason is worth recording:
 `wire:click="reveal(@js($key))"` on a Blade *component*. Blade compiles `{{ }}` echoes
 inside a component's attributes but **not** directives, so the browser received the literal
 text `@js($key)` and Livewire could not parse the call. The same mistake in an Alpine
-attribute is worse — the SyntaxError aborts Alpine's initialisation for the whole subtree,
+attribute is worse - the SyntaxError aborts Alpine's initialisation for the whole subtree,
 which is how one bad attribute takes every control on a page down with it. The build now
 fails on it.
 
@@ -55,11 +61,19 @@ Edited values are marked as changed, and **Save .env** names exactly which varia
 about to rewrite before doing it. Saving preserves comments, ordering, blank lines, `export`
 prefixes and existing quote style - the original line is kept verbatim for every key you
 didn't touch, and only changed values are re-serialised. Values that need quoting to survive
-a round trip get it automatically. That behaviour is covered by tests.
+a round trip get it automatically, in single quotes when the value contains a `$`, so
+dotenv loaders do not expand it as a variable. An inline comment on an edited line
+(`PORT=3000 # dev`) is kept, and a UTF-8 byte order mark at the start of the file is kept
+without hiding the first key. That behaviour is covered by tests.
+
+Values that span several lines (a PEM key in double quotes, say) are shown but read-only:
+a single-line input cannot hold them faithfully. They survive saves of other variables
+untouched; edit them in the file manager.
 
 **Add variable** appends a new line rather than rewriting the file, so everything already
-in it keeps its exact bytes — including its line endings and any blank lines at the end.
-A CRLF `.env` stays CRLF, and a file with no trailing newline does not acquire one.
+in it keeps its exact bytes - including its line endings and any blank lines at the end.
+A CRLF `.env` stays CRLF. If the file does not end with a line break, one is added before
+the new variable so it does not run onto the last line.
 Requires `file.update`.
 
 ## Dependencies

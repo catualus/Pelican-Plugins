@@ -86,9 +86,22 @@ class AddonInstaller
             }
         }
 
+        // Put right whatever an earlier, interrupted run left behind before looking at
+        // anything else: the leftovers would otherwise make this run fail too.
+        $recovered = $this->recover($server, $root, $id, $entry);
+
+        if ($recovered !== null) {
+            return $this->failed($id, $entry['name'], $recovered);
+        }
+
         // Fresh, because the whole install is a diff against this list - a listing a
         // minute out of date would make the extracted folder impossible to identify.
-        $before = $this->gmod->directoryNames($server, $root, fresh: true);
+        $before = $this->gmod->tryDirectoryNames($server, $root, fresh: true);
+
+        if ($before === null) {
+            return $this->failed($id, $entry['name'], "Could not list {$root}. Is the server's node reachable?");
+        }
+
         $replacing = $update ? (string) $entry['installed_folder'] : null;
 
         if ($replacing !== null && !in_array($replacing, $before, true)) {
@@ -101,13 +114,18 @@ class AddonInstaller
             return $this->failed($id, $entry['name'], "{$root}/{$entry['folder']} already exists. Remove or rename it first.");
         }
 
+        // Resolved now and downloaded by sha, so what gets recorded is what was fetched.
+        // If GitHub will not say, fall back to the branch and record nothing.
+        $sha = $this->catalogue->headSha($entry['repo'], $entry['ref'], fresh: true);
+
         return [
             'id' => $id,
             'name' => $entry['name'],
             'repo' => $entry['repo'],
             'ref' => $entry['ref'],
+            'sha' => $sha,
             'target' => $entry['target'],
-            'zip_url' => $entry['zip_url'],
+            'zip_url' => $sha !== null ? AddonCatalogue::archiveUrl($entry['repo'], $sha) : $entry['zip_url'],
             'root' => $root,
             'folder' => $entry['folder'],
             'archive' => $id . '.gmod-toolkit.zip',
@@ -117,6 +135,7 @@ class AddonInstaller
             'extracted' => null,
             'stage' => 'download',
             'attempts' => 0,
+            'verify_attempts' => 0,
             'log' => [],
             'done' => false,
             'ok' => false,
@@ -189,10 +208,19 @@ class AddonInstaller
      */
     private function stepLocate(Server $server, array $plan): array
     {
-        $created = array_values(array_diff(
-            $this->gmod->directoryNames($server, $plan['root'], fresh: true),
-            $plan['before'],
-        ));
+        $after = $this->gmod->tryDirectoryNames($server, $plan['root'], fresh: true);
+
+        if ($after === null) {
+            if ($plan['attempts'] < 2) {
+                $plan['attempts']++;
+
+                return $this->advance($plan, 'locate', 'Could not list the folder, looking again.');
+            }
+
+            return $this->fail($server, $plan, "Could not list {$plan['root']} to find what the archive created.");
+        }
+
+        $created = array_values(array_diff($after, $plan['before']));
 
         if (count($created) === 1) {
             $plan['extracted'] = $created[0];
@@ -265,7 +293,29 @@ class AddonInstaller
     {
         // Straight to the daemon. Anything cached is by definition not evidence of
         // what the rename a moment ago actually did.
-        $present = array_map('mb_strtolower', $this->gmod->directoryNames($server, $plan['root'], fresh: true));
+        $listing = $this->gmod->tryDirectoryNames($server, $plan['root'], fresh: true);
+
+        if ($listing === null) {
+            if ($plan['verify_attempts'] < 2) {
+                $plan['verify_attempts']++;
+
+                return $this->advance($plan, 'verify', 'Could not list the folder, looking again.');
+            }
+
+            // Not a failure to roll back: the rename may well have worked, and putting
+            // the old copy back over a new one in place would leave neither working.
+            // The next run's recovery step finishes the job either way.
+            $plan['log'][] = $message = "Could not confirm {$plan['root']}/{$plan['folder']} is in place, because the folder could not be listed. Open the Library again once the server is reachable and it will tidy up.";
+            $plan['stage'] = 'done';
+            $plan['done'] = true;
+            $plan['ok'] = false;
+            $plan['message'] = $message;
+            $this->gmod->forget($server);
+
+            return $plan;
+        }
+
+        $present = array_map('mb_strtolower', $listing);
 
         if (!in_array(mb_strtolower($plan['folder']), $present, true)) {
             return $this->fail($server, $plan, sprintf(
@@ -304,7 +354,7 @@ class AddonInstaller
         $recorded = $this->catalogue->recordInstall($server, $plan['id'], [
             'repo' => $plan['repo'],
             'ref' => $plan['ref'],
-            'sha' => $this->catalogue->headSha($plan['repo'], $plan['ref']),
+            'sha' => $plan['sha'] ?? null,
             'folder' => $plan['folder'],
             'target' => $plan['target'],
             'installed_at' => now()->toIso8601String(),
@@ -401,7 +451,95 @@ class AddonInstaller
             'parked' => null,
             'extracted' => null,
             'attempts' => 0,
+            'verify_attempts' => 0,
         ];
+    }
+
+    /**
+     * Cleans up after an install that was interrupted - the page closed mid-run, the
+     * node dropped, the request timed out. Runs are driven by the browser, so this
+     * happens, and what it leaves behind is not harmless: Garry's Mod loads every
+     * folder in addons/, including a parked old copy or a half-renamed extract.
+     *
+     * Only names this installer itself creates are touched, matched exactly:
+     *   <folder>.gmod-toolkit-old   the old copy moved aside during an update
+     *   <repo>-<ref>, <repo>-<sha>  what a GitHub archive extracts to
+     *   <id>.gmod-toolkit.zip       the downloaded archive
+     *
+     * @param  array<string, mixed>  $entry
+     * @return string|null  a message when the plan should stop and be retried, else null
+     */
+    private function recover(Server $server, string $root, string $id, array $entry): ?string
+    {
+        $listing = $this->gmod->directory($server, $root, fresh: true);
+
+        if ($listing === null) {
+            return null; // plan() reports the failed listing itself.
+        }
+
+        $names = [];
+        $files = [];
+
+        foreach ($listing as $item) {
+            if (!is_string($item['name'] ?? null)) {
+                continue;
+            }
+
+            if (($item['directory'] ?? false) === true) {
+                $names[] = $item['name'];
+            } else {
+                $files[] = $item['name'];
+            }
+        }
+
+        $lower = array_map('mb_strtolower', $names);
+        $folder = (string) $entry['folder'];
+        $parked = $folder . '.gmod-toolkit-old';
+        $touched = false;
+
+        if (in_array(mb_strtolower($parked), $lower, true)) {
+            if (!in_array(mb_strtolower($folder), $lower, true)) {
+                // An update stopped after moving the old copy aside and before the new
+                // one landed. Put the old copy back: it is the only one there is.
+                $this->gmod->rename($server, $root, $parked, $folder);
+                $this->gmod->forget($server);
+
+                return "An earlier update of {$entry['name']} was interrupted, so the previous copy has been put back in {$root}/{$folder}. Reload the page and try again.";
+            }
+
+            // The new copy landed but the old one was never removed, so both load.
+            $this->gmod->delete($server, $root, [$parked]);
+            $touched = true;
+        }
+
+        $repoName = mb_strtolower(basename((string) $entry['repo']));
+        $refSlug = mb_strtolower(str_replace('/', '-', (string) $entry['ref']));
+
+        foreach ($names as $name) {
+            $candidate = mb_strtolower($name);
+
+            if ($candidate === mb_strtolower($folder)) {
+                continue;
+            }
+
+            if ($candidate === $repoName . '-' . $refSlug || preg_match('/^' . preg_quote($repoName, '/') . '-[0-9a-f]{40}$/', $candidate)) {
+                $this->gmod->delete($server, $root, [$name]);
+                $touched = true;
+            }
+        }
+
+        $archive = $id . '.gmod-toolkit.zip';
+
+        if (in_array($archive, $files, true)) {
+            $this->gmod->delete($server, $root, [$archive]);
+            $touched = true;
+        }
+
+        if ($touched) {
+            $this->gmod->forget($server);
+        }
+
+        return null;
     }
 
     /**

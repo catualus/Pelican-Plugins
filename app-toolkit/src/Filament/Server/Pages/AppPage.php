@@ -98,7 +98,7 @@ class AppPage extends Page
     {
         $server = $this->server();
 
-        $this->deploy = app(DeployService::class)->status($server);
+        $this->deploy = app(DeployService::class)->status($server, $this->allowed(SubuserPermission::StartupRead));
         $this->dependencies = app(DependencyService::class)->read($server);
 
         $envService = app(EnvService::class);
@@ -167,14 +167,14 @@ class AppPage extends Page
     {
         return [
             Action::make('redeploy')
-                ->label(fn (): string => $this->deploy['repo'] && $this->deploy['auto_update'] ? 'Pull & restart' : 'Restart')
+                ->label(fn (): string => $this->deploy['has_repo'] && $this->deploy['auto_update'] ? 'Pull & restart' : 'Restart')
                 ->icon('tabler-refresh')
                 ->color('warning')
                 ->authorize(fn (): bool => $this->allowed(SubuserPermission::ControlRestart))
                 ->requiresConfirmation()
                 ->modalHeading('Restart this server?')
                 ->modalDescription(fn (): string => match (true) {
-                    !$this->deploy['repo'] => 'This app is not deployed from a repository, so this restarts the current files.',
+                    !$this->deploy['has_repo'] => 'This app is not deployed from a repository, so this restarts the current files.',
                     $this->deploy['auto_update'] => 'The startup command pulls the latest commit before booting, so this does deploy new code.',
                     default => 'Auto Update is off, so the startup command will NOT pull. This restarts exactly the code that is on disk now.',
                 })
@@ -329,7 +329,7 @@ class AppPage extends Page
         $dirty = count($this->dirtyKeys());
 
         return match (true) {
-            $dirty > 0 && $runtime !== null => $runtime . ' · ' . $dirty . ' unsaved .env change' . ($dirty === 1 ? '' : 's'),
+            $dirty > 0 && $runtime !== null => $runtime . ' - ' . $dirty . ' unsaved .env change' . ($dirty === 1 ? '' : 's'),
             $dirty > 0 => $dirty . ' unsaved .env change' . ($dirty === 1 ? '' : 's'),
             default => $runtime,
         };

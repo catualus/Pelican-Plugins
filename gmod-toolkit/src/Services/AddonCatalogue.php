@@ -184,8 +184,9 @@ class AddonCatalogue
             'notes' => $entry['notes'] ?? null,
             'workshop_id' => $workshopId,
             'url' => $url,
-            // codeload serves the archive directly, with no redirect and no auth, which
-            // is what lets the daemon fetch it in one foreground request.
+            // codeload serves the archive directly, with no redirect and no auth, so the
+            // panel can fetch it in one request. Installs prefer the exact-commit form
+            // (archiveUrl()); this branch form is the fallback when the sha is unknown.
             'zip_url' => $isGithub
                 ? sprintf('https://codeload.github.com/%s/zip/refs/heads/%s', $repo, $ref)
                 : null,
@@ -362,7 +363,7 @@ class AddonCatalogue
      * knowing whether an addon is out of date is a much smaller problem than a page
      * that will not load because GitHub rate-limited it.
      */
-    public function headSha(string $repo, string $ref): ?string
+    public function headSha(string $repo, string $ref, bool $fresh = false): ?string
     {
         $ttl = (int) config('gmod-toolkit.github_cache_ttl', 21600);
         $key = 'gmod-toolkit:sha:' . $repo . ':' . $ref;
@@ -371,7 +372,9 @@ class AddonCatalogue
             return $this->fetchHeadSha($repo, $ref);
         }
 
-        $cached = Cache::get($key);
+        // Fresh skips the read but still writes, so an install or an explicit
+        // "check for updates" also refreshes what every later page load sees.
+        $cached = $fresh ? null : Cache::get($key);
 
         if (is_string($cached)) {
             return $cached === '' ? null : $cached;
@@ -389,7 +392,10 @@ class AddonCatalogue
     private function fetchHeadSha(string $repo, string $ref): ?string
     {
         try {
-            $response = Http::timeout(10)
+            // A short connect timeout: this runs while a page is loading, and a GitHub
+            // that is not answering should cost seconds, not the request's whole budget.
+            $response = Http::connectTimeout(3)
+                ->timeout(10)
                 ->withHeaders(['Accept' => 'application/vnd.github+json'])
                 ->get(sprintf('https://api.github.com/repos/%s/commits/%s', $repo, $ref));
 
@@ -402,7 +408,17 @@ class AddonCatalogue
             return null;
         }
 
-        return is_string($sha) && $sha !== '' ? $sha : null;
+        return is_string($sha) && preg_match('/^[0-9a-f]{40}$/', $sha) ? $sha : null;
+    }
+
+    /**
+     * The archive of one exact commit. Downloading by sha rather than by branch means
+     * the commit recorded as installed is the commit that was actually downloaded,
+     * even if the branch moves while the install is running.
+     */
+    public static function archiveUrl(string $repo, string $sha): string
+    {
+        return sprintf('https://codeload.github.com/%s/zip/%s', $repo, $sha);
     }
 
     private function parseDate(mixed $value): ?Carbon

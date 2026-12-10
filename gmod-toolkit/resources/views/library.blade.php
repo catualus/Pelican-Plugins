@@ -10,7 +10,7 @@
                 </x-slot>
 
                 <x-slot name="description">
-                    {{ $this->currentStageLabel() }} ·
+                    {{ $this->currentStageLabel() }} - 
                     {{ count($installDone) + count($installFailures) }} of {{ $installTotal }} done
                 </x-slot>
 
@@ -142,7 +142,7 @@
     <p class="fi-text-xs fi-opacity-70">
         Update status comes from comparing the commit each addon was installed at against
         its branch on GitHub. That lookup is cached for hours and capped per page load,
-        because GitHub allows sixty requests an hour without an account — so an addon
+        because GitHub allows sixty requests an hour without an account - so an addon
         GitHub did not answer for is reported as <strong>Installed</strong> rather than
         being claimed to be up to date. <strong>Check for updates</strong> asks again
         immediately, ignoring the cache.

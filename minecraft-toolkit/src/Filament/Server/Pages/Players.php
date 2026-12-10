@@ -60,6 +60,10 @@ class Players extends MinecraftPage implements HasTable
         foreach (array_keys(self::LISTS) as $list) {
             $this->lists[$list] = $service->read($this->server(), $list);
         }
+
+        // Filament resolves the clicked row before a table action runs, which caches
+        // the records; without this the table re-renders the rows from before the change.
+        $this->flushCachedTableRecords();
     }
 
     public function setList(string $list): void
@@ -151,22 +155,22 @@ class Players extends MinecraftPage implements HasTable
                     ->label('Reason')
                     ->wrap()
                     ->lineClamp(2)
-                    ->placeholder('—') : null,
+                    ->placeholder(' - ') : null,
 
                 $isBans ? TextColumn::make('created')
                     ->label('Banned')
                     ->visibleFrom('lg')
-                    ->placeholder('—') : null,
+                    ->placeholder(' - ') : null,
             ])))
             ->recordActions([
                 Action::make('remove')
                     ->label('Remove')
                     ->icon('tabler-trash')
                     ->color('danger')
-                    ->authorize(fn (): bool => $this->canWriteFiles())
+                    ->authorize(fn (): bool => $this->canChange())
                     ->requiresConfirmation()
                     ->modalHeading(fn (array $record): string => 'Remove ' . $record['label'] . '?')
-                    ->modalDescription(fn (): string => 'Rewrites ' . $this->meta()['file'] . '. Run /reload or restart for the server to pick it up.')
+                    ->modalDescription(fn (): string => $this->howItApplies())
                     ->action(fn (array $record) => $this->remove($record['identifier'])),
             ])
             ->toolbarActions([
@@ -175,9 +179,9 @@ class Players extends MinecraftPage implements HasTable
                         ->label('Remove selected')
                         ->icon('tabler-trash')
                         ->color('danger')
-                        ->authorize(fn (): bool => $this->canWriteFiles())
+                        ->authorize(fn (): bool => $this->canChange())
                         ->requiresConfirmation()
-                        ->modalDescription(fn (): string => 'Removes every selected entry from ' . $this->meta()['file'] . '.')
+                        ->modalDescription(fn (): string => 'Removes every selected entry. ' . $this->howItApplies())
                         ->action(fn (Collection $records) => $this->removeMany($records))
                         ->deselectRecordsAfterCompletion(),
                 ]),
@@ -231,11 +235,13 @@ class Players extends MinecraftPage implements HasTable
             Action::make('add')
                 ->label(fn (): string => $this->activeList === 'banned-ips' ? 'Ban an IP' : 'Add a player')
                 ->icon('tabler-plus')
-                ->authorize(fn (): bool => $this->canWriteFiles())
+                ->authorize(fn (): bool => $this->canChange())
                 ->modalHeading(fn (): string => 'Add to ' . $this->meta()['label'])
-                ->modalDescription(fn (): string => $this->activeList === 'banned-ips'
-                    ? 'Written straight to banned-ips.json.'
-                    : 'The UUID is looked up from Mojang first. Minecraft matches these files on UUID, so an entry with only a name is silently ignored by the server.')
+                ->modalDescription(fn (): string => match (true) {
+                    $this->live() => 'The server is running, so this is sent as a console command and the server updates its own list.',
+                    $this->activeList === 'banned-ips' => 'Written to banned-ips.json. The server reads it the next time it starts.',
+                    default => 'The UUID is looked up from Mojang first (or derived from the name on an offline-mode server). Minecraft matches these files on UUID, so an entry with only a name is silently ignored.',
+                })
                 ->schema(fn (): array => array_values(array_filter([
                     TextInput::make('name')
                         ->label($this->activeList === 'banned-ips' ? 'IP address' : 'Minecraft username')
@@ -247,10 +253,10 @@ class Players extends MinecraftPage implements HasTable
                         ->default(4)
                         ->selectablePlaceholder(false)
                         ->options([
-                            1 => '1 — bypass spawn protection',
-                            2 => '2 — singleplayer cheat commands',
-                            3 => '3 — kick, ban, op other players',
-                            4 => '4 — everything, including stop',
+                            1 => '1 - bypass spawn protection',
+                            2 => '2 - singleplayer cheat commands',
+                            3 => '3 - kick, ban, op other players',
+                            4 => '4 - everything, including stop',
                         ]) : null,
                 ])))
                 ->modalSubmitActionLabel('Add')
@@ -258,40 +264,90 @@ class Players extends MinecraftPage implements HasTable
         ];
     }
 
-    public function add(string $name, int $level): void
+    /** Per request, so the status is asked for once rather than per action closure. */
+    private ?bool $running = null;
+
+    /**
+     * Whether the server is up, in which case changes go through the console: a
+     * running server overwrites these files with its in-memory lists.
+     */
+    private function live(): bool
     {
-        if (!$this->canWriteFiles()) {
+        return $this->running ??= app(PlayerListService::class)->isRunning($this->server());
+    }
+
+    private function canChange(): bool
+    {
+        return $this->live() ? $this->canUseConsole() : $this->canWriteFiles();
+    }
+
+    private function howItApplies(): string
+    {
+        return $this->live()
+            ? 'The server is running, so this is sent as a console command.'
+            : 'Rewrites ' . $this->meta()['file'] . '. The server reads it the next time it starts.';
+    }
+
+    private function refuse(): void
+    {
+        if (!$this->live()) {
             $this->denied();
 
             return;
         }
 
-        $result = app(PlayerListService::class)->add($this->server(), $this->activeList, $name, $level);
+        Notification::make()
+            ->title('The server is running, so changes go through the console, and you do not have console permission. Stop the server to edit the file instead.')
+            ->danger()
+            ->send();
+    }
+
+    public function add(string $name, int $level): void
+    {
+        if (!$this->canChange()) {
+            $this->refuse();
+
+            return;
+        }
+
+        $live = $this->live();
+        $result = app(PlayerListService::class)->add($this->server(), $this->activeList, $name, $level, $live);
 
         Notification::make()
             ->title($result['message'])
             ->status($result['ok'] ? 'success' : 'danger')
             ->send();
 
-        $this->load();
+        if (!$live || !$result['ok']) {
+            $this->load();
+
+            return;
+        }
+
+        $field = $this->activeList === 'banned-ips' ? 'ip' : 'name';
+        $wanted = mb_strtolower(trim($name));
+
+        $this->loadAfterCommand(static fn (array $entries): bool => collect($entries)
+            ->contains(fn ($entry): bool => mb_strtolower((string) ($entry[$field] ?? '')) === $wanted));
     }
 
     public function remove(string $identifier): void
     {
-        if (!$this->canWriteFiles()) {
-            $this->denied();
+        if (!$this->canChange()) {
+            $this->refuse();
 
             return;
         }
 
-        $result = app(PlayerListService::class)->remove($this->server(), $this->activeList, $identifier);
+        $live = $this->live();
+        $result = app(PlayerListService::class)->remove($this->server(), $this->activeList, $identifier, $live);
 
         Notification::make()
             ->title($result['message'])
             ->status($result['ok'] ? 'success' : 'danger')
             ->send();
 
-        $this->load();
+        $this->afterRemove($live && $result['ok'], [$identifier]);
     }
 
     /**
@@ -299,24 +355,69 @@ class Players extends MinecraftPage implements HasTable
      */
     private function removeMany(Collection $records): void
     {
-        if (!$this->canWriteFiles()) {
-            $this->denied();
+        if (!$this->canChange()) {
+            $this->refuse();
 
             return;
         }
 
-        $result = app(PlayerListService::class)->removeMany(
-            $this->server(),
-            $this->activeList,
-            $records->pluck('identifier')->values()->all(),
-        );
+        $live = $this->live();
+        $identifiers = $records->pluck('identifier')->map(fn ($id): string => (string) $id)->values()->all();
+
+        $result = app(PlayerListService::class)->removeMany($this->server(), $this->activeList, $identifiers, $live);
 
         Notification::make()
             ->title($result['message'])
             ->status($result['ok'] ? 'success' : 'danger')
             ->send();
 
-        $this->load();
+        $this->afterRemove($live && $result['ok'], $identifiers);
+    }
+
+    /**
+     * @param  list<string>  $identifiers
+     */
+    private function afterRemove(bool $viaConsole, array $identifiers): void
+    {
+        if (!$viaConsole) {
+            $this->load();
+
+            return;
+        }
+
+        $key = $this->meta()['key'];
+
+        $this->loadAfterCommand(static fn (array $entries): bool => !collect($entries)
+            ->contains(fn ($entry): bool => in_array((string) ($entry[$key] ?? ''), $identifiers, true)));
+    }
+
+    /**
+     * Re-reads the lists after a console command, waiting for the change to show.
+     *
+     * The server rewrites the file itself, a moment after the command - longer in
+     * online mode, where it looks the player up first. Reading straight away showed
+     * the list as it was, so a removed player stayed on screen. The wait is bounded:
+     * a busy server, or one that rejected the command, must not hang the page, and
+     * in that case the file is shown as it stands with a note to refresh.
+     *
+     * @param  callable(list<array<string, mixed>>): bool  $landed
+     */
+    private function loadAfterCommand(callable $landed): void
+    {
+        for ($attempt = 0; $attempt < 4; $attempt++) {
+            usleep(400_000);
+
+            $this->load();
+
+            if ($landed($this->lists[$this->activeList] ?? [])) {
+                return;
+            }
+        }
+
+        Notification::make()
+            ->title('The server has not written ' . $this->meta()['file'] . ' yet, so the list below may be behind. Refresh in a moment.')
+            ->warning()
+            ->send();
     }
 
     public static function getNavigationLabel(): string
@@ -331,7 +432,7 @@ class Players extends MinecraftPage implements HasTable
 
     public function getSubheading(): ?string
     {
-        return implode(' · ', array_map(
+        return implode(' - ', array_map(
             fn (string $list): string => self::LISTS[$list]['label'] . ' ' . $this->count($list),
             array_keys(self::LISTS),
         ));

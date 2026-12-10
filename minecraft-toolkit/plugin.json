@@ -2,7 +2,7 @@
     "id": "minecraft-toolkit",
     "name": "Minecraft Toolkit",
     "author": "Catualus",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Minecraft server tools: server.properties as a typed form grouped into tabs with unsaved-change tracking, ops/whitelist/ban tables with Mojang UUID lookup and bulk removal, mod and plugin enable/disable in bulk, and crash reports summarised down to the likely culprit.",
     "category": "plugin",
     "namespace": "Catualus\\MinecraftToolkit",
@@ -10,6 +10,7 @@
     "panels": [
         "server"
     ],
-    "panel_version": null,
+    "panel_version": "^1.0.0",
+    "api_version": 1,
     "composer_packages": null
 }

@@ -10,7 +10,7 @@
         <x-slot name="description">
             <code>{{ $meta['file'] }}</code>
             @unless ($activeList === 'banned-ips')
-                — matched on UUID, not name. An entry with only a name is silently ignored
+                - matched on UUID, not name. An entry with only a name is silently ignored
                 by the server, which is why adding someone looks their UUID up from Mojang
                 first.
             @endunless
@@ -32,8 +32,10 @@
         {{ $this->table }}
 
         <p class="fi-text-xs fi-opacity-70" style="margin-top: 0.75rem;">
-            Changes are written straight to the JSON file. Run <code>/reload</code> or restart
-            for the server to pick them up.
+            While the server is running, changes are sent as console commands (<code>op</code>,
+            <code>whitelist add</code>, <code>pardon</code> and so on), because a running server
+            overwrites these files with its own copy. While it is stopped, the JSON files are
+            edited directly and read on the next start.
         </p>
     </x-filament::section>
 </x-filament-panels::page>

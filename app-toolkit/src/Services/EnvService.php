@@ -18,7 +18,7 @@ class EnvService
     }
 
     /**
-     * @return list<array{key: string, value: string, secret: bool}>
+     * @return list<array{key: string, value: string, secret: bool, multiline: bool}>
      */
     public function entries(Server $server): array
     {
@@ -29,12 +29,17 @@ class EnvService
         }
 
         $entries = [];
+        $file = DotEnvFile::parse($raw);
+        $multiline = $file->multilineKeys();
 
-        foreach (DotEnvFile::parse($raw)->all() as $key => $value) {
+        foreach ($file->all() as $key => $value) {
             $entries[] = [
                 'key' => $key,
                 'value' => $value,
                 'secret' => $this->looksSecret($key),
+                // A single-line input would drop the line breaks, so these are shown
+                // but not editable here.
+                'multiline' => in_array($key, $multiline, true),
             ];
         }
 
@@ -57,6 +62,15 @@ class EnvService
         $current = $file->all();
         $normalised = [];
         $conflicts = [];
+
+        $multiline = array_values(array_intersect(array_keys($values), $file->multilineKeys()));
+
+        if ($multiline !== []) {
+            return [
+                'ok' => false,
+                'message' => 'Multi-line values cannot be edited here: ' . implode(', ', $multiline) . '. Use the file editor.',
+            ];
+        }
 
         foreach ($values as $key => $value) {
             $normalised[$key] = $value === null ? '' : (string) $value;

@@ -136,10 +136,17 @@ class Properties extends MinecraftPage
         try {
             app(DaemonServerRepository::class)->setServer($this->server())->power('restart');
         } catch (Throwable $e) {
-            Notification::make()->title('Could not restart: ' . $e->getMessage())->danger()->send();
+            // The raw exception names the node's address; log it, don't show it.
+            report($e);
+
+            Notification::make()->title('Could not restart the server. The node may be unreachable.')->danger()->send();
 
             return;
         }
+
+        // So the panel's status badge asks the daemon again rather than showing the
+        // state it cached before the restart.
+        $this->server()->forgetStatus();
 
         Notification::make()->title('Restarting the server.')->success()->send();
     }
@@ -280,6 +287,6 @@ class Properties extends MinecraftPage
 
         return $dirty === 0
             ? count($this->fields) . ' settings'
-            : count($this->fields) . ' settings · ' . $dirty . ' unsaved';
+            : count($this->fields) . ' settings - ' . $dirty . ' unsaved';
     }
 }

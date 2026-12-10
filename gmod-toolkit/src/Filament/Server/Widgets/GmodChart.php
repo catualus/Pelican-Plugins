@@ -93,6 +93,6 @@ abstract class GmodChart extends ChartWidget
     {
         return mb_strlen($label) <= $length
             ? $label
-            : mb_substr($label, 0, $length - 1) . '…';
+            : rtrim(mb_substr($label, 0, $length - 3)) . '...';
     }
 }

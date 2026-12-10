@@ -31,6 +31,9 @@ final class LuaErrorParser
     /** Distinct messages kept per addon. Beyond this the tail is noise. */
     private const MAX_VARIANTS = 25;
 
+    /** What separates a tagged complaint from a tagged log line. */
+    private const PROBLEM_WORDS = "/\b(?:errors?|errored|fail\w*|nil|attempt(?:ed)? to|bad argument|traceback|exception|invalid|missing|not found|couldn'?t|could not|cannot|can'?t|unable|undefined|corrupt\w*)\b/i";
+
     /**
      * These logs carry no timestamps of any kind, so "when did this last happen" is
      * not recoverable. They are append-only and chronological though, so an error's
@@ -208,7 +211,13 @@ final class LuaErrorParser
             ];
         }
 
-        // A tagged line with no file:line is still a real reported problem.
+        // A tagged line with no file:line is a problem only if it reads like one.
+        // Addons tag their ordinary output too - "[ULX] Loading modules" is not an
+        // error, and counting it would put healthy addons at the top of the table.
+        if ($tag !== null && !self::isGenericTag($tag) && !preg_match(self::PROBLEM_WORDS, $body)) {
+            return null;
+        }
+
         if ($tag !== null && !self::isGenericTag($tag)) {
             return [
                 'addon' => $tag,

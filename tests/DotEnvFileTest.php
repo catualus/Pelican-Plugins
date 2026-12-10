@@ -229,4 +229,74 @@ final class DotEnvFileTest extends TestCase
             DotEnvFile::parse($raw)->merge(['PORT' => '8080'])->render(),
         );
     }
+
+    #[Test]
+    public function an_escaped_backslash_before_n_is_not_a_newline(): void
+    {
+        // The file holds C:\\new - an escaped backslash, then the letter n.
+        $values = DotEnvFile::parse('PATH_HINT="C:' . '\\\\' . 'new"')->all();
+
+        $this->assertSame('C:' . '\\' . 'new', $values['PATH_HINT']);
+    }
+
+    #[Test]
+    public function a_bom_does_not_hide_the_first_key_and_survives_a_save(): void
+    {
+        $raw = "\xEF\xBB\xBFA=1\nB=2\n";
+
+        $this->assertSame(['A' => '1', 'B' => '2'], DotEnvFile::parse($raw)->all());
+        $this->assertSame("\xEF\xBB\xBFA=9\nB=2\n", DotEnvFile::parse($raw)->merge(['A' => '9'])->render());
+    }
+
+    #[Test]
+    public function an_inline_comment_survives_editing_its_own_line(): void
+    {
+        $raw = "A=1 # keep\nB=\"x\"  # also\n";
+
+        $this->assertSame('1', DotEnvFile::parse($raw)->all()['A']);
+        $this->assertSame(
+            "A=2 # keep\nB=\"y\"  # also\n",
+            DotEnvFile::parse($raw)->merge(['A' => '2', 'B' => 'y'])->render(),
+        );
+    }
+
+    #[Test]
+    public function a_multiline_quoted_value_is_one_entry_and_round_trips(): void
+    {
+        $raw = "A=1\nKEY=\"-----BEGIN KEY-----\nabc\n-----END KEY-----\"\nB=2\n";
+        $file = DotEnvFile::parse($raw);
+
+        $this->assertSame("-----BEGIN KEY-----\nabc\n-----END KEY-----", $file->all()['KEY']);
+        $this->assertSame(['KEY'], $file->multilineKeys());
+        $this->assertSame('2', $file->all()['B']);
+        $this->assertSame($raw, $file->merge([])->render());
+        $this->assertSame(
+            "A=9\nKEY=\"-----BEGIN KEY-----\nabc\n-----END KEY-----\"\nB=2\n",
+            DotEnvFile::parse($raw)->merge(['A' => '9'])->render(),
+        );
+    }
+
+    #[Test]
+    public function a_multiline_value_in_a_crlf_file_keeps_crlf(): void
+    {
+        $raw = "KEY=\"a\r\nb\"\r\nB=2\r\n";
+        $file = DotEnvFile::parse($raw);
+
+        $this->assertSame("a\nb", $file->all()['KEY']);
+        $this->assertSame("KEY=\"a\r\nc\"\r\nB=2\r\n", $file->merge(['KEY' => "a\nc"])->render());
+    }
+
+    #[Test]
+    public function an_unclosed_quote_does_not_swallow_the_rest_of_the_file(): void
+    {
+        $values = DotEnvFile::parse("A=\"oops\nB=2\n")->all();
+
+        $this->assertSame('2', $values['B']);
+    }
+
+    #[Test]
+    public function a_value_with_a_dollar_is_written_in_single_quotes(): void
+    {
+        $this->assertSame("A='pa\$\$word'", DotEnvFile::parse('A=old')->merge(['A' => 'pa$$word'])->render());
+    }
 }

@@ -2,7 +2,7 @@
     "id": "quick-nav",
     "name": "Quick Nav",
     "author": "Catualus",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Egg-aware Quick Access dropdown in the file manager toolbar. Jump straight to addons, gamemodes, maps, mods, config and logs, pin the folders you keep coming back to, and reopen recently visited ones.",
     "category": "plugin",
     "namespace": "Catualus\\QuickNav",
@@ -10,6 +10,7 @@
     "panels": [
         "server"
     ],
-    "panel_version": null,
+    "panel_version": "^1.0.0",
+    "api_version": 1,
     "composer_packages": null
 }

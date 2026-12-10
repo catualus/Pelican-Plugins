@@ -23,8 +23,8 @@ use Livewire\Attributes\Locked;
 /**
  * A curated set of addons the panel can put on the server for you.
  *
- * The mechanism is the daemon's own remote-download and decompress endpoints, so no
- * shell access is needed - see AddonInstaller. The catalogue is fixed in config and
+ * The panel downloads the archive from codeload.github.com and the daemon writes and
+ * extracts it, so no shell access is needed - see AddonInstaller. The catalogue is fixed in config and
  * the interface offers no way to type a URL, which matters because this writes third
  * party code into a running game server's addons folder.
  */
@@ -101,6 +101,10 @@ class Library extends GmodPage implements HasTable
 
         $this->entries = $catalogue->all($this->server());
         $this->presets = $catalogue->presets($this->server());
+
+        // Filament resolves the clicked row before a table action runs, which caches
+        // the records; without this the table re-renders the rows from before the change.
+        $this->flushCachedTableRecords();
     }
 
     /**
@@ -131,7 +135,7 @@ class Library extends GmodPage implements HasTable
                 continue;
             }
 
-            $this->heads[$entry['repo']] = $catalogue->headSha($entry['repo'], $entry['ref']);
+            $this->heads[$entry['repo']] = $catalogue->headSha($entry['repo'], $entry['ref'], fresh: $force);
             $budget--;
         }
 
@@ -238,7 +242,7 @@ class Library extends GmodPage implements HasTable
                 TextColumn::make('repo')
                     ->label('Source')
                     ->visibleFrom('lg')
-                    ->formatStateUsing(fn ($state, array $record): string => $state ?? ($record['workshop_id'] ? 'Workshop only' : '—'))
+                    ->formatStateUsing(fn ($state, array $record): string => $state ?? ($record['workshop_id'] ? 'Workshop only' : ' - '))
                     ->description(fn (array $record): ?string => $record['repo'] ? 'branch ' . $record['ref'] : null)
                     ->url(fn (array $record): ?string => $record['url'], shouldOpenInNewTab: true),
             ])
@@ -482,7 +486,7 @@ class Library extends GmodPage implements HasTable
                             ->mapWithKeys(fn (array $preset): array => [
                                 $preset['id'] => $preset['complete']
                                     ? $preset['name'] . ' (already installed)'
-                                    : $preset['name'] . ' — ' . count($preset['pending']) . ' to install',
+                                    : $preset['name'] . ' - ' . count($preset['pending']) . ' to install',
                             ])
                             ->all())
                         ->helperText('Each preset installs its addons and their dependencies in order, skipping anything already present.'),
@@ -649,7 +653,7 @@ class Library extends GmodPage implements HasTable
 
             $id = (string) array_shift($this->installQueue);
             $this->installPlan = $installer->plan($this->server(), $id, $this->installUpdate);
-            $this->installLog[] = '— ' . $this->installPlan['name'];
+            $this->installLog[] = '- ' . $this->installPlan['name'];
         }
 
         $this->installPlan = $installer->step($this->server(), $this->installPlan);

@@ -9,10 +9,10 @@
                 <x-slot name="heading">Measuring disk usage</x-slot>
 
                 <x-slot name="description">
-                    {{ count($scanSizes) }} of {{ $scanTotal }} addons ·
+                    {{ count($scanSizes) }} of {{ $scanTotal }} addons - 
                     {{ number_format($scanRequests) }} daemon requests so far
                     @if ($scanCurrent !== '')
-                        · currently <code>{{ $scanCurrent }}</code>
+                        - currently <code>{{ $scanCurrent }}</code>
                     @endif
                 </x-slot>
 

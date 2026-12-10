@@ -93,7 +93,9 @@ class GarrysMod
         } catch (Throwable) {
             // Missing directory, server installing, or node down. Cached only briefly,
             // so it recovers as soon as the server does.
-            if ($ttl > 0) {
+            // Not for fresh reads: those are an installer checking its own work, and one
+            // hiccup there should not hide the GMod pages from everyone for 15 seconds.
+            if ($ttl > 0 && !$fresh) {
                 Cache::put($cacheKey, false, min($ttl, 15));
             }
 
@@ -388,9 +390,27 @@ class GarrysMod
      */
     public function directoryNames(Server $server, string $path, bool $fresh = false): array
     {
+        return $this->tryDirectoryNames($server, $path, $fresh) ?? [];
+    }
+
+    /**
+     * Like directoryNames(), but null when the listing failed rather than an empty
+     * list - for callers that act on the answer, where "could not look" and "nothing
+     * there" lead to opposite decisions.
+     *
+     * @return list<string>|null
+     */
+    public function tryDirectoryNames(Server $server, string $path, bool $fresh = false): ?array
+    {
+        $listing = $this->directory($server, $path, $fresh);
+
+        if ($listing === null) {
+            return null;
+        }
+
         $names = [];
 
-        foreach ($this->directory($server, $path, $fresh) ?? [] as $entry) {
+        foreach ($listing as $entry) {
             if (($entry['directory'] ?? false) === true && is_string($entry['name'] ?? null)) {
                 $names[] = $entry['name'];
             }

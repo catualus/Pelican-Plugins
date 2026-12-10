@@ -72,6 +72,10 @@ class Mods extends MinecraftPage implements HasTable
         $this->flavour = app(Minecraft::class)->flavour($server);
         $this->items = app(ModService::class)->all($server);
         $this->crashes = app(CrashReportService::class)->recent($server);
+
+        // Filament resolves the clicked row before a table action runs, which caches
+        // the records; without this the table re-renders the rows from before the change.
+        $this->flushCachedTableRecords();
     }
 
     public function table(Table $table): Table
@@ -124,13 +128,13 @@ class Mods extends MinecraftPage implements HasTable
                     ->alignEnd()
                     ->sortable()
                     ->visibleFrom('md')
-                    ->formatStateUsing(fn ($state): string => $state > 0 ? Bytes::human((int) $state) : '—'),
+                    ->formatStateUsing(fn ($state): string => $state > 0 ? Bytes::human((int) $state) : ' - '),
 
                 TextColumn::make('modified')
                     ->label('Modified')
                     ->sortable()
                     ->visibleFrom('lg')
-                    ->formatStateUsing(fn ($state): string => $state?->diffForHumans() ?? '—')
+                    ->formatStateUsing(fn ($state): string => $state?->diffForHumans() ?? ' - ')
                     ->tooltip(fn (array $record): ?string => $record['modified']?->toDayDateTimeString()),
             ])
             ->filters([
@@ -235,10 +239,17 @@ class Mods extends MinecraftPage implements HasTable
         try {
             app(DaemonServerRepository::class)->setServer($this->server())->power('restart');
         } catch (Throwable $e) {
-            Notification::make()->title('Could not restart: ' . $e->getMessage())->danger()->send();
+            // The raw exception names the node's address; log it, don't show it.
+            report($e);
+
+            Notification::make()->title('Could not restart the server. The node may be unreachable.')->danger()->send();
 
             return;
         }
+
+        // So the panel's status badge asks the daemon again rather than showing the
+        // state it cached before the restart.
+        $this->server()->forgetStatus();
 
         $this->pendingRestart = false;
 
@@ -336,6 +347,6 @@ class Mods extends MinecraftPage implements HasTable
 
         $parts[] = Bytes::human($size) . ' on disk';
 
-        return implode(' · ', $parts);
+        return implode(' - ', $parts);
     }
 }

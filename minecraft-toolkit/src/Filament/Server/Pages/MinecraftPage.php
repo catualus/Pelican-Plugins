@@ -52,6 +52,11 @@ abstract class MinecraftPage extends Page
         return $this->allowed(SubuserPermission::ControlRestart);
     }
 
+    protected function canUseConsole(): bool
+    {
+        return $this->allowed(SubuserPermission::ControlConsole);
+    }
+
     private function allowed(SubuserPermission $permission): bool
     {
         $server = $this->server();

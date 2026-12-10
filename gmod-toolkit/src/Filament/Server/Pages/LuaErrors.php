@@ -2,6 +2,7 @@
 
 namespace Catualus\GmodToolkit\Filament\Server\Pages;
 
+use App\Filament\Server\Resources\Files\Pages\DownloadFiles;
 use App\Filament\Server\Resources\Files\Pages\EditFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use BackedEnum;
@@ -18,7 +19,6 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Livewire\Attributes\Locked;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LuaErrors extends GmodPage implements HasTable
 {
@@ -48,25 +48,52 @@ class LuaErrors extends GmodPage implements HasTable
         $this->load();
     }
 
+    /**
+     * The most groups the table holds. clientside_errors.txt is written from what
+     * player clients send, so its contents - and with them the size of this page's
+     * Livewire state - are partly in the hands of whoever joins the server. Past
+     * Livewire's payload limit every action on the page would fail.
+     */
+    private const MAX_ROWS = 300;
+
+    #[Locked]
+    public int $hiddenRows = 0;
+
     public function load(): void
     {
         $service = app(LuaErrorService::class);
 
-        $this->sources = $service->sources($this->server());
-        $this->rows = $this->buildRows();
+        $sources = $service->sources($this->server());
+
+        // Only the per-source summary is kept in page state. The groups go into
+        // $rows, and holding them in both places doubled the payload.
+        $this->sources = array_map(
+            static fn (array $source): array => array_diff_key($source, ['groups' => true, 'buckets' => true]),
+            $sources,
+        );
+
+        $rows = $this->buildRows($sources);
+
+        $this->hiddenRows = max(0, count($rows) - self::MAX_ROWS);
+        $this->rows = array_slice($rows, 0, self::MAX_ROWS);
+
+        // Filament resolves the clicked row before a table action runs, which caches
+        // the records; without this the table re-renders the rows from before the change.
+        $this->flushCachedTableRecords();
     }
 
     /**
      * One row per addon per source, so an addon erroring on both the server and the
      * clients is two rows rather than one merged number that hides where to look.
      *
+     * @param  list<array<string, mixed>>  $sources
      * @return list<array<string, mixed>>
      */
-    private function buildRows(): array
+    private function buildRows(array $sources): array
     {
         $rows = [];
 
-        foreach ($this->sources as $source) {
+        foreach ($sources as $source) {
             foreach ($source['groups'] as $group) {
                 $rows[] = [
                     '__key' => $source['key'] . ':' . mb_strtolower($group['addon']),
@@ -146,7 +173,7 @@ class LuaErrors extends GmodPage implements HasTable
                     ->alignEnd()
                     ->sortable()
                     ->visibleFrom('lg')
-                    ->formatStateUsing(fn ($state): string => $state > 0 ? number_format((int) $state) : '—')
+                    ->formatStateUsing(fn ($state): string => $state > 0 ? number_format((int) $state) : ' - ')
                     ->tooltip('Distinct players whose client reported this. Server-side errors have no reporter.'),
 
                 TextColumn::make('message')
@@ -244,7 +271,10 @@ class LuaErrors extends GmodPage implements HasTable
                 ->label("Download {$label} log")
                 ->icon('tabler-download')
                 ->color('gray')
-                ->action(fn () => $this->download($key));
+                // The panel's own download route: a signed daemon URL, its own
+                // file.read-content check and a server:file.download audit entry,
+                // rather than pushing the whole log through a Livewire response.
+                ->url(DownloadFiles::getUrl(['path' => $path]), shouldOpenInNewTab: true);
 
             $actions[] = Action::make('clear_' . $key)
                 ->label("Clear {$label} log")
@@ -262,23 +292,6 @@ class LuaErrors extends GmodPage implements HasTable
         }
 
         return $actions;
-    }
-
-    public function download(string $key): ?StreamedResponse
-    {
-        $contents = app(LuaErrorService::class)->contents($this->server(), $key);
-
-        if ($contents === null) {
-            Notification::make()->title('Could not read that log.')->danger()->send();
-
-            return null;
-        }
-
-        $name = sprintf('gmod-%s-errors-%s.log', $key, now()->format('Ymd-His'));
-
-        return response()->streamDownload(fn () => print $contents, $name, [
-            'Content-Type' => 'text/plain',
-        ]);
     }
 
     public function clear(string $key): void
@@ -343,10 +356,11 @@ class LuaErrors extends GmodPage implements HasTable
         $active = count(array_filter($this->rows, static fn (array $row): bool => $row['recent'] > 0));
 
         return sprintf(
-            '%s errors across %d addons · %d still happening',
+            '%s errors across %d addons - %d still happening%s',
             number_format($total),
             count(array_unique(array_column($this->rows, 'addon'))),
             $active,
+            $this->hiddenRows > 0 ? " - {$this->hiddenRows} quieter groups not shown" : '',
         );
     }
 }

@@ -123,10 +123,12 @@ pwsh ./build.ps1
 
 ### Requirements
 
-- Pelican Panel `1.0.0-beta38` or later (Filament 5, Livewire 4). Developed against
-  `1.0.0-beta38`; every panel API the plugins use has been checked against `1.0.0-rc.5`,
-  which also needs PHP 8.4 or later. Pelican is not yet at a stable 1.0 and its plugin API
-  can still move between versions.
+- Pelican Panel `1.0.0` or later (PHP 8.4+, Filament 5, Livewire 4). Every panel API the
+  plugins use has been checked against `1.0.0`. The manifests declare
+  `"panel_version": "^1.0.0"`, so the panel will refuse them on a future 2.x rather than
+  load them against an API they were not written for. Some of what they use (the daemon
+  repositories, the Server model) is outside Pelican's plugin API promise, so a 1.x minor
+  release can still need a fix here.
 - No Composer packages, no API keys, no database migrations
 
 ### Permissions
@@ -232,7 +234,7 @@ Three conventions worth knowing before changing anything:
 - **Nothing assumes a server type from its name.** Detection reads egg tags, then egg
   features, then the Docker image, then probes the filesystem - in that order.
 - **Never put a Blade `@directive` inside a component's attribute.** Blade compiles `{{ }}`
-  echoes there, but not directives — so
+  echoes there, but not directives - so
   `<x-filament::button wire:click="go(@js($id))">` ships the literal text `@js($id)` to the
   browser. Livewire cannot parse the call, and if it lands in an Alpine attribute the
   resulting SyntaxError aborts Alpine's initialisation for that whole subtree, killing every

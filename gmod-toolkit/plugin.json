@@ -2,7 +2,7 @@
     "id": "gmod-toolkit",
     "name": "GMod Toolkit",
     "author": "Catualus",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Garry's Mod server tools: an overview with client download size and live error counts, a workshop collection viewer with size and freshness charts, an addon browser with bulk enable/disable and disk usage, a Lua error digest with a position timeline, and a curated addon library that installs AdvDupe2, Wiremod, Stacker, ULX and more straight onto the server.",
     "category": "plugin",
     "namespace": "Catualus\\GmodToolkit",
@@ -10,6 +10,7 @@
     "panels": [
         "server"
     ],
-    "panel_version": null,
+    "panel_version": "^1.0.0",
+    "api_version": 1,
     "composer_packages": null
 }

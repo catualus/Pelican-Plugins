@@ -7,11 +7,15 @@
             <strong>Auto Update</strong> is on.
         </x-slot>
 
-        @if ($deploy['repo'])
+        @if ($deploy['has_repo'])
             <div style="display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));">
                 <div>
                     <span class="fi-text-xs fi-opacity-70" style="text-transform: uppercase; letter-spacing: 0.04em;">Repository</span><br>
-                    <code class="fi-text-sm">{{ $deploy['repo'] }}</code>
+                    @if ($deploy['repo'])
+                        <code class="fi-text-sm">{{ $deploy['repo'] }}</code>
+                    @else
+                        <span class="fi-text-sm fi-opacity-70">Hidden - needs the Startup read permission</span>
+                    @endif
                 </div>
 
                 <div>
@@ -36,9 +40,9 @@
                 <div>
                     <span class="fi-text-xs fi-opacity-70" style="text-transform: uppercase; letter-spacing: 0.04em;">Auto Update</span><br>
                     @if ($deploy['auto_update'])
-                        <x-filament::badge color="success">On — pulls on every start</x-filament::badge>
+                        <x-filament::badge color="success">On - pulls on every start</x-filament::badge>
                     @else
-                        <x-filament::badge color="warning">Off — restarting will not pull</x-filament::badge>
+                        <x-filament::badge color="warning">Off - restarting will not pull</x-filament::badge>
                     @endif
                 </div>
             </div>
@@ -76,7 +80,7 @@
         </x-slot>
 
         <x-slot name="description">
-            <code>.env</code> — comments, ordering and quoting are preserved; only values
+            <code>.env</code> - comments, ordering and quoting are preserved; only values
             you change are rewritten.
         </x-slot>
 
@@ -103,7 +107,7 @@
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
                     <p class="fi-text-xs fi-opacity-70" style="margin: 0; flex: 1 1 20rem;">
                         Hidden values are cover against shoulder-surfing, not a security
-                        boundary — anyone who can open this page can already read the raw file.
+                        boundary - anyone who can open this page can already read the raw file.
                     </p>
 
                     {{-- Two buttons rather than x-text on one: the button component
@@ -154,6 +158,9 @@
                                 @if ($entry['secret'])
                                     <x-filament::badge color="gray" size="xs">secret</x-filament::badge>
                                 @endif
+                                @if ($entry['multiline'])
+                                    <x-filament::badge color="gray" size="xs">multi-line, read-only</x-filament::badge>
+                                @endif
                                 @if ($isDirty)
                                     <x-filament::badge color="warning" size="xs">changed</x-filament::badge>
                                 @endif
@@ -162,10 +169,10 @@
                             <x-filament::input.wrapper>
                                 <x-filament::input
                                     x-ref="value"
-                                    type="text"
+                                    :type="$entry['secret'] ? 'password' : 'text'"
                                     x-bind:type="(! secret || all || shown[{{ $keyJs }}]) ? 'text' : 'password'"
                                     wire:model.live.debounce.500ms="envValues.{{ $this->slot($key) }}"
-                                    :disabled="! $writable"
+                                    :disabled="! $writable || $entry['multiline']"
                                 />
                             </x-filament::input.wrapper>
 
@@ -205,7 +212,7 @@
 
         <x-slot name="description">
             @if ($dependencies['file'])
-                <code>{{ $dependencies['file'] }}</code> — read only
+                <code>{{ $dependencies['file'] }}</code> - read only
             @else
                 Nothing to read
             @endif

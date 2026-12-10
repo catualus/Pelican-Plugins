@@ -45,8 +45,20 @@ UUID** - an entry with only a name is silently ignored by the server. The lookup
 outage on one does not stop somebody being whitelisted. Operator level is a dropdown that
 says what each level actually grants.
 
+On an offline-mode server (`online-mode=false`) there is no Mojang account to look up, so
+the UUID is derived from the name the same way the server derives it.
+
+How a change is applied depends on whether the server is running. A running server keeps
+these lists in memory and writes them back whenever they change in game, so an edit to the
+file would be overwritten - and `/reload` does not re-read them. So while it runs, adding
+and removing go in as console commands (`op`, `deop`, `whitelist add`, `ban`, `pardon`,
+`ban-ip`, `pardon-ip`), which needs the **console** permission, and the server updates its
+own files. While it is stopped, the files are edited directly, which needs
+`file.update`. The `op` command always uses the server's `op-permission-level`, so set a
+different level with the server stopped.
+
 Removal works one at a time or in bulk; a bulk removal is a single rewrite of the file
-rather than one read-modify-write per player.
+(or a single batch of commands) rather than one round trip per player.
 
 Player heads are shown beside names to make a long whitelist quicker to scan. That is the
 one thing in this plugin that reaches a third party: the images are loaded **by your

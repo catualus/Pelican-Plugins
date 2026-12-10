@@ -71,7 +71,7 @@
             @if ($visible === [])
                 <x-filament::empty-state
                     heading="No settings match"
-                    :description="'Nothing in server.properties matches “' . $search . '”.'"
+                    :description="'Nothing in server.properties matches: ' . $search"
                     icon="tabler-search-off"
                     icon-color="gray"
                     :contained="false"

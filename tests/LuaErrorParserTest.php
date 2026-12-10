@@ -46,6 +46,23 @@ final class LuaErrorParserTest extends TestCase
     }
 
     #[Test]
+    public function it_ignores_ordinary_tagged_output_from_addons(): void
+    {
+        $log = <<<'LOG'
+        [ULX] Loading modules
+        [ULib] Loaded 12 commands
+        [ULX] Failed to load module xgui_extra
+        LOG;
+
+        $groups = LuaErrorParser::analyse($log)['groups'];
+
+        // Only the line that actually reports a problem.
+        $this->assertCount(1, $groups);
+        $this->assertSame('ULX', $groups[0]['addon']);
+        $this->assertSame(1, $groups[0]['count']);
+    }
+
+    #[Test]
     public function it_keeps_a_tagged_line_that_has_no_file_and_line(): void
     {
         $log = '[PIXEL UI] PIXEL.DrawImgur is nil after load.';

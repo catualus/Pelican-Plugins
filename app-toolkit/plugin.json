@@ -2,7 +2,7 @@
     "id": "app-toolkit",
     "name": "App Toolkit",
     "author": "Catualus",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Tools for Node.js and Python application servers: git redeploy showing the commit actually running, a .env editor with client-side reveal, copy, add and unsaved-change tracking, and a searchable dependency list.",
     "category": "plugin",
     "namespace": "Catualus\\AppToolkit",
@@ -10,6 +10,7 @@
     "panels": [
         "server"
     ],
-    "panel_version": null,
+    "panel_version": "^1.0.0",
+    "api_version": 1,
     "composer_packages": null
 }

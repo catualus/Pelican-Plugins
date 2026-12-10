@@ -100,7 +100,7 @@ class Workshop extends GmodPage implements HasTable
                     ->label('Size')
                     ->alignEnd()
                     ->sortable()
-                    ->formatStateUsing(fn ($state): string => $state > 0 ? Bytes::human((int) $state) : '—')
+                    ->formatStateUsing(fn ($state): string => $state > 0 ? Bytes::human((int) $state) : ' - ')
                     // Share of the whole download, which is the number that decides
                     // whether an entry is worth removing.
                     ->description(fn (array $record): ?string => $this->share($record['size']), position: 'below'),
@@ -109,7 +109,7 @@ class Workshop extends GmodPage implements HasTable
                     ->label('Updated')
                     ->sortable()
                     ->formatStateUsing(fn ($state): string => $state === null
-                        ? '—'
+                        ? ' - '
                         : Carbon::createFromTimestamp((int) $state)->diffForHumans())
                     ->tooltip(fn (array $record): ?string => $record['updated'] === null
                         ? null
@@ -271,7 +271,7 @@ class Workshop extends GmodPage implements HasTable
         $wait = Bytes::humanDuration(Bytes::downloadSeconds($this->summary['size'], $mbps));
 
         return sprintf(
-            '%d addons · %s · a new player waits about %s at %g Mbps',
+            '%d addons - %s - a new player waits about %s at %g Mbps',
             $this->summary['count'],
             Bytes::human($this->summary['size']),
             $wait,

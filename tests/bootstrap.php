@@ -20,6 +20,7 @@ foreach ([
     'gmod-toolkit/src/Support/Bytes.php',
     'app-toolkit/src/Support/DotEnvFile.php',
     'minecraft-toolkit/src/Support/PropertiesFile.php',
+    'minecraft-toolkit/src/Support/PlayerName.php',
 ] as $file) {
     require_once $root . '/' . $file;
 }

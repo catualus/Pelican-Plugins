@@ -87,6 +87,10 @@ class Addons extends GmodPage implements HasTable
             config('gmod-toolkit.darkrp_paths', []),
             fn (array $shortcut): bool => $gmod->exists($server, $shortcut['path']),
         ));
+
+        // Filament resolves the clicked row before a table action runs, which caches
+        // the records; without this the table re-renders the rows from before the change.
+        $this->flushCachedTableRecords();
     }
 
     public function table(Table $table): Table
@@ -137,7 +141,7 @@ class Addons extends GmodPage implements HasTable
                         $record['errors'] > 0 => 'gray',
                         default => 'success',
                     })
-                    ->formatStateUsing(fn ($state): string => $state > 0 ? number_format($state) : '—')
+                    ->formatStateUsing(fn ($state): string => $state > 0 ? number_format($state) : ' - ')
                     ->tooltip(fn (array $record): ?string => $record['recent'] > 0
                         ? number_format($record['recent']) . ' of these are in the recent window'
                         : null),
@@ -159,14 +163,14 @@ class Addons extends GmodPage implements HasTable
                     ->visibleFrom('md')
                     // Empty until a scan has been run - the daemon cannot report a
                     // folder's size, so pretending to know would be a lie.
-                    ->formatStateUsing(fn ($state): string => $state === null ? '—' : Bytes::human((int) $state))
-                    ->placeholder('—'),
+                    ->formatStateUsing(fn ($state): string => $state === null ? ' - ' : Bytes::human((int) $state))
+                    ->placeholder(' - '),
 
                 TextColumn::make('modified')
                     ->label('Modified')
                     ->visibleFrom('lg')
                     ->sortable()
-                    ->formatStateUsing(fn ($state): string => $state?->diffForHumans() ?? '—')
+                    ->formatStateUsing(fn ($state): string => $state?->diffForHumans() ?? ' - ')
                     ->tooltip(fn (array $record): ?string => $record['modified']?->toDayDateTimeString()),
             ])
             ->filters([
@@ -256,7 +260,7 @@ class Addons extends GmodPage implements HasTable
     {
         return [
             Action::make('scan')
-                ->label(fn (): string => $this->scanning ? 'Scanning…' : 'Scan disk usage')
+                ->label(fn (): string => $this->scanning ? 'Scanning...' : 'Scan disk usage')
                 ->icon('tabler-ruler-measure')
                 ->color('gray')
                 ->disabled(fn (): bool => $this->scanning)
@@ -463,6 +467,6 @@ class Addons extends GmodPage implements HasTable
             $parts[] = "{$erroring} erroring now";
         }
 
-        return implode(' · ', $parts);
+        return implode(' - ', $parts);
     }
 }

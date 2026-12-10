@@ -2,6 +2,7 @@
 
 namespace Catualus\AppToolkit\Services;
 
+use App\Models\EggVariable;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonServerRepository;
 use Catualus\AppToolkit\Support\AppServer;
@@ -27,9 +28,10 @@ class DeployService
     public function __construct(private readonly AppServer $app) {}
 
     /**
-     * @return array{repo: ?string, branch: ?string, auto_update: bool, has_git_dir: bool, commit: ?string, commit_ref: ?string}
+     * @param  bool  $canReadStartup  whether the viewer holds startup.read on this server
+     * @return array{has_repo: bool, repo: ?string, branch: ?string, auto_update: bool, has_git_dir: bool, commit: ?string, commit_ref: ?string}
      */
-    public function status(Server $server): array
+    public function status(Server $server, bool $canReadStartup = false): array
     {
         // One batched lookup rather than a pair of queries per variable.
         $variables = $this->app->variables($server, ['GIT_ADDRESS', 'BRANCH', 'AUTO_UPDATE']);
@@ -37,14 +39,40 @@ class DeployService
         $hasGit = $this->app->exists($server, '.git');
         $head = $hasGit ? $this->head($server) : ['commit' => null, 'ref' => null];
 
+        $repo = $variables['GIT_ADDRESS'];
+
+        // GIT_ADDRESS is a startup variable and often carries an access token, so it is
+        // shown only where the panel's own Startup page would show it: to someone with
+        // startup.read, and only if the egg marks the variable user-viewable. Even then
+        // any credentials in the URL are stripped - the page has no reason to show them.
+        $visible = $repo !== null && $canReadStartup && $this->userViewable($server, 'GIT_ADDRESS');
+
         return [
-            'repo' => $variables['GIT_ADDRESS'],
+            'has_repo' => $repo !== null,
+            'repo' => $visible ? self::withoutCredentials($repo) : null,
             'branch' => $variables['BRANCH'],
             'auto_update' => in_array(mb_strtolower((string) $variables['AUTO_UPDATE']), self::TRUTHY, true),
             'has_git_dir' => $hasGit,
             'commit' => $head['commit'],
             'commit_ref' => $head['ref'],
         ];
+    }
+
+    private function userViewable(Server $server, string $name): bool
+    {
+        return (bool) EggVariable::query()
+            ->where('egg_id', $server->egg_id)
+            ->where('env_variable', $name)
+            ->value('user_viewable');
+    }
+
+    /**
+     * https://user:token@host/org/repo.git -> https://host/org/repo.git. SSH-style
+     * addresses (git@host:org/repo) carry no secret and are left alone.
+     */
+    public static function withoutCredentials(string $url): string
+    {
+        return preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@\s]*@#i', '$1', $url) ?? $url;
     }
 
     /**
@@ -117,10 +145,14 @@ class DeployService
         try {
             app(DaemonServerRepository::class)->setServer($server)->power('restart');
         } catch (Throwable $e) {
-            return ['ok' => false, 'message' => 'Could not restart: ' . $e->getMessage()];
+            // The raw exception names the node's address; log it, don't show it.
+            report($e);
+
+            return ['ok' => false, 'message' => 'Could not restart the server. The node may be unreachable.'];
         }
 
         $this->app->forget($server);
+        $server->forgetStatus();
 
         return [
             'ok' => true,
